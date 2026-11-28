@@ -38,6 +38,7 @@ Online boutique storefront and admin dashboard built with **Next.js 15 (Pages Ro
 | --- | --- |
 | `dev` / `build` / `start` | Next.js dev server, production build, production server |
 | `typecheck` / `lint` | `tsc --noEmit` / `next lint` |
+| `test` | Vitest unit tests (`*.test.ts`) |
 | `db:seed` | Add sample products if there are none |
 
 Browse and edit data in the Supabase dashboard's **Table Editor**; uploaded photos are under **Storage → product-images**.
@@ -50,4 +51,4 @@ Add a new file in `supabase/migrations/` named `<YYYYMMDDHHMMSS>_<change>.sql` a
 
 Order receipts and password-reset links are sent through Gmail using `GMAIL_USER` and a Gmail [app password](https://support.google.com/accounts/answer/185833) in `GMAIL_PASS`. If these aren't set, checkout still works (the receipt is skipped and logged), but "forgot password" returns an error.
 
-See [`../AGENTS.md`](../AGENTS.md) for architecture notes and conventions.
+See [`CLAUDE.md`](CLAUDE.md) for architecture notes, conventions and the AI agent workflow (`.claude/` holds its hooks, subagents and skills).
