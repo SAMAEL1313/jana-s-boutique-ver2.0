@@ -44,3 +44,7 @@ next-env.d.ts
 # supabase cli local state
 /supabase/.temp/
 /supabase/.branches/
+
+# claude code: personal lesson inbox and local settings
+lessons.md
+.claude/settings.local.json
