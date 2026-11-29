@@ -107,7 +107,7 @@ export default function QuickViewModal({ product, onClose }: Props) {
   };
 
   const handleBuyNow = () => {
-    if (add(1)) router.push("/checkout");
+    if (add(quantity)) router.push("/checkout");
   };
 
   return (
@@ -118,10 +118,12 @@ export default function QuickViewModal({ product, onClose }: Props) {
       />
 
       <div
-        className={`card relative flex h-[620px] w-full max-w-5xl overflow-hidden text-ink shadow-2xl transition-all duration-300 ${show ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}
+        // Phones: one column and the whole card scrolls. md and up: side by side, only the description scrolls.
+        className={`card relative flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-y-auto text-ink shadow-2xl transition-all duration-300 md:h-[620px] md:flex-row md:overflow-hidden ${show ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}
       >
         <button
-          className="absolute top-4 right-4 z-10 cursor-pointer text-muted transition-colors hover:text-accent"
+          // p-2.5 around the 24px icon = a 44px tap target; the circle background only shows on phones.
+          className="absolute top-1.5 right-1.5 z-10 cursor-pointer rounded-full bg-paper/80 p-2.5 text-muted transition-colors hover:text-accent md:bg-transparent"
           onClick={handleClose}
           aria-label="Close"
         >
@@ -129,14 +131,20 @@ export default function QuickViewModal({ product, onClose }: Props) {
         </button>
 
         {/* Image */}
-        <div className="relative w-1/2 bg-surface-2">
-          <ProductPhoto src={product.imageUrl} alt={product.name} fill sizes="50vw" className="object-cover" />
+        <div className="relative h-72 shrink-0 bg-surface-2 md:h-auto md:w-1/2">
+          <ProductPhoto
+            src={product.imageUrl}
+            alt={product.name}
+            fill
+            sizes="(min-width: 768px) 50vw, 100vw"
+            className="object-cover"
+          />
         </div>
 
         {/* Info */}
-        <div className="flex w-1/2 flex-col overflow-hidden p-8">
+        <div className="flex flex-col p-6 md:w-1/2 md:overflow-y-auto md:p-8">
           <p className="eyebrow mb-2">{product.folder}</p>
-          <h2 className="font-display text-4xl leading-tight font-medium">{product.name}</h2>
+          <h2 className="font-display text-3xl leading-tight font-medium md:text-4xl">{product.name}</h2>
           <p className="mt-2 font-display text-2xl text-accent">₱{displayedPrice.toLocaleString()}</p>
           <div className="my-5 h-px w-16 bg-gold" />
 
@@ -150,7 +158,7 @@ export default function QuickViewModal({ product, onClose }: Props) {
                   <button
                     key={s}
                     onClick={() => setSize(s)}
-                    className={`cursor-pointer rounded-sm border px-3 py-1 text-sm transition-colors ${
+                    className={`min-h-10 cursor-pointer rounded-sm border px-3 py-1 text-sm transition-colors ${
                       size === s ? "border-forest bg-forest text-forest-ink" : "border-line hover:border-gold"
                     }`}
                   >
@@ -166,15 +174,15 @@ export default function QuickViewModal({ product, onClose }: Props) {
             <span className="text-sm text-muted">Quantity</span>
             <div className="flex items-center rounded-sm border border-line">
               <button
-                className="cursor-pointer px-3 py-1 transition-colors hover:text-gold"
+                className="h-10 w-10 cursor-pointer transition-colors hover:text-gold"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 aria-label="Decrease quantity"
               >
                 −
               </button>
-              <span className="min-w-8 border-x border-line px-3 py-1 text-center">{quantity}</span>
+              <span className="flex h-10 min-w-10 items-center justify-center border-x border-line px-3">{quantity}</span>
               <button
-                className="cursor-pointer px-3 py-1 transition-colors hover:text-gold disabled:opacity-40"
+                className="h-10 w-10 cursor-pointer transition-colors hover:text-gold disabled:opacity-40"
                 onClick={() => setQuantity((q) => Math.min(q + 1, product.stock))}
                 disabled={outOfStock}
                 aria-label="Increase quantity"
@@ -188,7 +196,8 @@ export default function QuickViewModal({ product, onClose }: Props) {
           </div>
 
           {/* Description */}
-          <div className="custom-scrollbar mb-6 min-h-0 flex-1 space-y-4 overflow-y-auto pr-3 leading-relaxed">
+          {/* md:min-h-24: on short screens (landscape phones) the column scrolls instead of squeezing this to 0px. */}
+          <div className="custom-scrollbar mb-6 min-h-0 flex-1 space-y-4 overflow-y-auto pr-3 leading-relaxed md:min-h-24">
             {product.overview && <p>{product.overview}</p>}
             {isPerfume && product.features && (
               <ul className="space-y-1">

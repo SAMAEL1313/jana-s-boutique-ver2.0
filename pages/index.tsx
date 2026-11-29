@@ -2,7 +2,6 @@ import { useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { EnvelopeIcon, PhoneIcon } from "@heroicons/react/24/outline";
 import Navbar from "@/components/Navbar";
 import Wordmark from "@/components/Wordmark";
 
@@ -97,7 +96,8 @@ export default function Home() {
           <Ornament />
         </div>
         <p className="mx-auto max-w-2xl text-lg leading-relaxed text-grove-ink/80 md:text-xl">
-          Lorem Ipsum.
+          Every piece in our collection is chosen by hand for its fabric, its fit and how it will wear for years, not
+          just a season. Fewer, better things, curated with care.
         </p>
       </section>
 
@@ -155,22 +155,11 @@ export default function Home() {
 
       {/* Footer — deep forest in both themes */}
       <footer className="border-t-2 border-grove-gold/40 bg-grove py-16 text-grove-ink">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-6 md:grid-cols-3 md:px-12">
+        {/* Contact Us column removed until the shop has a real email and phone number. */}
+        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-6 md:grid-cols-2 md:px-12">
           <div className="flex flex-col items-start gap-4">
             <Wordmark size="sm" onGrove />
             <p className="text-grove-ink/75">Timeless elegance and curated fashion pieces. Stay stylish, always.</p>
-          </div>
-
-          <div className="flex flex-col items-start gap-3 md:items-center">
-            <h3 className="font-display text-sm font-semibold tracking-[0.3em] text-grove-gold uppercase">Contact Us</h3>
-            <div className="flex items-center gap-2 text-grove-ink/85">
-              <EnvelopeIcon className="h-5 w-5" />
-              <span>bbonline.boutique@gmail.com</span>
-            </div>
-            <div className="flex items-center gap-2 text-grove-ink/85">
-              <PhoneIcon className="h-5 w-5" />
-              <span>+63 123 1456 789</span>
-            </div>
           </div>
 
           <div className="flex flex-col items-start gap-3 md:items-end">
