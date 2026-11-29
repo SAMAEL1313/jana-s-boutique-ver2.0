@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { FaChevronDown, FaSearch, FaShoppingBag } from "react-icons/fa";
+import { FaBars, FaChevronDown, FaSearch, FaShoppingBag, FaTimes } from "react-icons/fa";
 import AccountMenu from "@/components/AccountMenu";
 import CartSidebar from "@/components/CartSidebar";
 import SearchSideBar from "@/components/SearchSideBar";
@@ -13,9 +13,48 @@ import { useCart } from "@/context/CartContext";
 const linkClass = "link-underline transition-colors hover:text-gold";
 const iconClass = "cursor-pointer text-ink transition-colors hover:text-gold";
 
+interface NavLink {
+  href: string;
+  label: string;
+}
+
+/** One list for both the desktop bar and the phone menu. An entry has a page or a group of sub-pages. */
+const NAV: (NavLink | { label: string; items: NavLink[] })[] = [
+  { href: "/tops", label: "Tops" },
+  { href: "/bottoms", label: "Bottoms" },
+  {
+    label: "Vestments",
+    items: [
+      { href: "/vestments/capes", label: "Capes" },
+      { href: "/vestments/cloaks", label: "Cloaks" },
+      { href: "/vestments/robes", label: "Robes" },
+    ],
+  },
+  {
+    label: "Shoes",
+    items: [
+      { href: "/shoes/sandals", label: "Sandals" },
+      { href: "/shoes/heels", label: "Heels" },
+      { href: "/shoes/flats", label: "Flats" },
+    ],
+  },
+  {
+    label: "Accessories",
+    items: [
+      { href: "/accessories/handbags", label: "Handbags" },
+      { href: "/accessories/earrings", label: "Earrings" },
+      { href: "/accessories/necklace", label: "Necklaces" },
+      { href: "/accessories/bracelets", label: "Bracelets" },
+      { href: "/accessories/rings", label: "Rings" },
+    ],
+  },
+  { href: "/dresses", label: "Dresses" },
+  { href: "/perfumes", label: "Perfumes" },
+];
+
 interface DropdownProps {
   label: string;
-  items: { href: string; label: string }[];
+  items: NavLink[];
 }
 
 function NavDropdown({ label, items }: DropdownProps) {
@@ -68,6 +107,8 @@ export default function Navbar() {
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const closeMenu = () => setIsMenuOpen(false);
 
   // Collapse the wordmark when scrolling down, show it again near the top.
   const [showTitle, setShowTitle] = useState(true);
@@ -86,7 +127,11 @@ export default function Navbar() {
   }, []);
 
   return (
-    <nav className="fixed top-0 left-0 z-50 w-full border-b border-line bg-paper/90 text-ink backdrop-blur-md transition-colors">
+    <nav className="fixed top-0 left-0 z-50 w-full border-b border-line text-ink">
+      {/* The blur lives on this layer, not on <nav>: a backdrop-filter on <nav> would make it the containing
+          block of the fixed bag and search panels, so they'd be as tall as the navbar instead of the screen. */}
+      <div aria-hidden className="absolute inset-0 -z-10 bg-paper/90 backdrop-blur-md transition-colors" />
+
       {/* Wordmark */}
       <div
         className={`flex justify-center overflow-hidden transition-all duration-500 ${showTitle ? "max-h-24 pt-5 opacity-100" : "max-h-0 pt-0 opacity-0"}`}
@@ -98,49 +143,33 @@ export default function Navbar() {
 
       {/* Main bar */}
       <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 py-4">
-        <div className="flex w-32 items-center">
-          <FaSearch size={18} className={iconClass} onClick={() => setIsSearchOpen(true)} aria-label="Search" />
+        <div className="flex w-32 items-center gap-5">
+          <button
+            type="button"
+            className="cursor-pointer lg:hidden"
+            onClick={() => setIsMenuOpen((open) => !open)}
+            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={isMenuOpen}
+            aria-controls="mobile-menu"
+          >
+            {isMenuOpen ? <FaTimes size={18} className={iconClass} /> : <FaBars size={18} className={iconClass} />}
+          </button>
+          <button type="button" className="cursor-pointer" onClick={() => setIsSearchOpen(true)} aria-label="Search">
+            <FaSearch size={18} className={iconClass} />
+          </button>
         </div>
 
-        <div className="flex items-center gap-8 font-display text-sm font-semibold tracking-[0.2em] uppercase">
-          <Link href="/tops" className={linkClass}>
-            Tops
-          </Link>
-          <Link href="/bottoms" className={linkClass}>
-            Bottoms
-          </Link>
-          <NavDropdown
-            label="Vestments"
-            items={[
-              { href: "/vestments/capes", label: "Capes" },
-              { href: "/vestments/cloaks", label: "Cloaks" },
-              { href: "/vestments/robes", label: "Robes" },
-            ]}
-          />
-          <NavDropdown
-            label="Shoes"
-            items={[
-              { href: "/shoes/sandals", label: "Sandals" },
-              { href: "/shoes/heels", label: "Heels" },
-              { href: "/shoes/flats", label: "Flats" },
-            ]}
-          />
-          <NavDropdown
-            label="Accessories"
-            items={[
-              { href: "/accessories/handbags", label: "Handbags" },
-              { href: "/accessories/earrings", label: "Earrings" },
-              { href: "/accessories/necklace", label: "Necklaces" },
-              { href: "/accessories/bracelets", label: "Bracelets" },
-              { href: "/accessories/rings", label: "Rings" },
-            ]}
-          />
-          <Link href="/dresses" className={linkClass}>
-            Dresses
-          </Link>
-          <Link href="/perfumes" className={linkClass}>
-            Perfumes
-          </Link>
+        {/* The full row needs about 1000px, so below lg the categories move into the menu. */}
+        <div className="hidden items-center gap-8 font-display text-sm font-semibold tracking-[0.2em] uppercase lg:flex">
+          {NAV.map((entry) =>
+            "items" in entry ? (
+              <NavDropdown key={entry.label} label={entry.label} items={entry.items} />
+            ) : (
+              <Link key={entry.href} href={entry.href} className={linkClass}>
+                {entry.label}
+              </Link>
+            )
+          )}
         </div>
 
         <div className="flex w-32 items-center justify-end gap-5">
@@ -163,6 +192,38 @@ export default function Navbar() {
           )}
         </div>
       </div>
+
+      {/* Phone and tablet menu */}
+      {isMenuOpen && (
+        <ul id="mobile-menu" className="max-h-[70vh] overflow-y-auto border-t border-line px-6 py-3 lg:hidden">
+          {NAV.map((entry) =>
+            "items" in entry ? (
+              <li key={entry.label} className="py-2">
+                <p className="font-display text-sm font-semibold tracking-[0.2em] text-muted uppercase">{entry.label}</p>
+                <ul className="mt-1 ml-4">
+                  {entry.items.map((item) => (
+                    <li key={item.href}>
+                      <Link href={item.href} onClick={closeMenu} className="block py-1.5 transition-colors hover:text-gold">
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ) : (
+              <li key={entry.href}>
+                <Link
+                  href={entry.href}
+                  onClick={closeMenu}
+                  className="block py-2 font-display text-sm font-semibold tracking-[0.2em] uppercase transition-colors hover:text-gold"
+                >
+                  {entry.label}
+                </Link>
+              </li>
+            )
+          )}
+        </ul>
+      )}
 
       {isCartOpen && !isAdmin && <CartSidebar onClose={() => setIsCartOpen(false)} />}
       {isSearchOpen && <SearchSideBar onClose={() => setIsSearchOpen(false)} />}

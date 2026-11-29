@@ -107,7 +107,7 @@ export default function QuickViewModal({ product, onClose }: Props) {
   };
 
   const handleBuyNow = () => {
-    if (add(1)) router.push("/checkout");
+    if (add(quantity)) router.push("/checkout");
   };
 
   return (
@@ -118,10 +118,11 @@ export default function QuickViewModal({ product, onClose }: Props) {
       />
 
       <div
-        className={`card relative flex h-[620px] w-full max-w-5xl overflow-hidden text-ink shadow-2xl transition-all duration-300 ${show ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}
+        // Phones: one column and the whole card scrolls. md and up: side by side, only the description scrolls.
+        className={`card relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-y-auto text-ink shadow-2xl transition-all duration-300 md:h-[620px] md:flex-row md:overflow-hidden ${show ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}
       >
         <button
-          className="absolute top-4 right-4 z-10 cursor-pointer text-muted transition-colors hover:text-accent"
+          className="absolute top-4 right-4 z-10 cursor-pointer rounded-full bg-paper/80 p-1 text-muted md:bg-transparent md:p-0 transition-colors hover:text-accent"
           onClick={handleClose}
           aria-label="Close"
         >
@@ -129,14 +130,20 @@ export default function QuickViewModal({ product, onClose }: Props) {
         </button>
 
         {/* Image */}
-        <div className="relative w-1/2 bg-surface-2">
-          <ProductPhoto src={product.imageUrl} alt={product.name} fill sizes="50vw" className="object-cover" />
+        <div className="relative h-72 shrink-0 bg-surface-2 md:h-auto md:w-1/2">
+          <ProductPhoto
+            src={product.imageUrl}
+            alt={product.name}
+            fill
+            sizes="(min-width: 768px) 50vw, 100vw"
+            className="object-cover"
+          />
         </div>
 
         {/* Info */}
-        <div className="flex w-1/2 flex-col overflow-hidden p-8">
+        <div className="flex flex-col p-6 md:w-1/2 md:overflow-y-auto md:p-8">
           <p className="eyebrow mb-2">{product.folder}</p>
-          <h2 className="font-display text-4xl leading-tight font-medium">{product.name}</h2>
+          <h2 className="font-display text-3xl leading-tight font-medium md:text-4xl">{product.name}</h2>
           <p className="mt-2 font-display text-2xl text-accent">₱{displayedPrice.toLocaleString()}</p>
           <div className="my-5 h-px w-16 bg-gold" />
 

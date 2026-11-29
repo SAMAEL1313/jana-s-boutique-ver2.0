@@ -112,13 +112,7 @@ export default function Checkout() {
     }
 
     clearCart();
-    router.push("/thankyou");
-  };
-
-  const handleCancel = () => {
-    clearCart();
-    setInfo(emptyInfo);
-    setSaveAddress(false);
+    router.push(`/thankyou?order=${encodeURIComponent(data.order.orderNumber)}`);
   };
 
   return (
@@ -264,9 +258,10 @@ export default function Checkout() {
                 </div>
               </div>
 
-              <button type="button" onClick={handleCancel} className="btn-outline w-full">
-                Cancel Order
-              </button>
+              {/* Leaving checkout keeps the bag; single items are removed from the bag itself. */}
+              <Link href="/" className="btn-outline w-full">
+                Continue shopping
+              </Link>
             </div>
           </aside>
         </div>
