@@ -78,9 +78,10 @@ Next: say "ship" to commit and open a PR.
 ## 6. Ship (only when the user says so)
 
 1. Commit on the task branch with a clear message.
-2. Find where the group repo is: `gh repo view --json isFork,parent`. If origin is a fork, push to origin and run `gh pr create --repo <parent> --base main --head <your-user>:<branch>`. Otherwise push the branch to origin and open the PR there.
+2. Find where the group repo is: `gh repo view "$(git remote get-url origin)" --json isFork,parent` (plain `gh repo view` follows an `upstream` remote and reports the group repo as "not a fork"). If origin is a fork, push to origin and run `gh pr create --repo <parent> --base main --head <your-user>:<branch>`. Otherwise push the branch to origin and open the PR there.
 3. PR body: goal, plan, verification evidence, and any SQL the user must apply.
-4. Never merge, force-push or push to main.
+4. Then post a PR comment (`gh pr comment`) that explains the change in plain, easy-to-read language with few technical terms: what changed for the people using the site, how it was checked, and anything the reader needs to decide.
+5. Never merge, force-push or push to main.
 
 ## 7. Learn
 
