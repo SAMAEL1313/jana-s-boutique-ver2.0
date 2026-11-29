@@ -60,39 +60,66 @@ interface DropdownProps {
 function NavDropdown({ label, items }: DropdownProps) {
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // True while the mouse is over the label or its menu: a click there keeps the menu open instead of toggling it shut.
+  const hovering = useRef(false);
+  const expanded = open && !closing;
 
-  const toggle = () => {
-    if (open) {
-      setClosing(true);
-      setTimeout(() => {
-        setOpen(false);
-        setClosing(false);
-      }, 300);
-    } else {
-      setOpen(true);
-    }
+  const show = () => {
+    clearTimeout(closeTimer.current);
+    setClosing(false);
+    setOpen(true);
+  };
+
+  // Play the slide-up animation, then unmount the menu.
+  const hide = () => {
+    clearTimeout(closeTimer.current);
+    setClosing(true);
+    closeTimer.current = setTimeout(() => {
+      setOpen(false);
+      setClosing(false);
+    }, 300);
   };
 
   return (
-    <div className="relative">
-      <button className={`${linkClass} flex cursor-pointer items-center gap-1.5 uppercase`} onClick={toggle}>
+    // Desktop opens on hover. Click (keyboard, touch tablets) still toggles.
+    <div
+      className="relative"
+      onMouseEnter={() => {
+        hovering.current = true;
+        show();
+      }}
+      onMouseLeave={() => {
+        hovering.current = false;
+        hide();
+      }}
+    >
+      <button
+        className={`${linkClass} flex cursor-pointer items-center gap-1.5 uppercase`}
+        onClick={() => (expanded && !hovering.current ? hide() : show())}
+        aria-expanded={expanded}
+      >
         {label}
-        <FaChevronDown size={9} className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+        <FaChevronDown size={9} className={`transition-transform duration-300 ${expanded ? "rotate-180" : ""}`} />
       </button>
 
-      {(open || closing) && (
-        <div
-          className={`card absolute top-full left-1/2 z-50 mt-3 w-44 -translate-x-1/2 overflow-hidden py-1 shadow-xl ${closing ? "animate-slideUp" : "animate-slideDown"}`}
-        >
-          {items.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="block px-4 py-2 font-serif text-base tracking-normal normal-case transition-colors hover:bg-surface-2 hover:text-gold"
-            >
-              {item.label}
-            </Link>
-          ))}
+      {open && (
+        // Padding instead of a margin: the gap under the label stays part of the hover area,
+        // so moving the mouse down to the menu doesn't close it.
+        <div className="absolute top-full left-1/2 z-50 -translate-x-1/2 pt-3">
+          <div
+            className={`card w-44 overflow-hidden py-1 shadow-xl ${closing ? "animate-slideUp" : "animate-slideDown"}`}
+          >
+            {items.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="block px-4 py-2 font-serif text-base tracking-normal normal-case transition-colors hover:bg-surface-2 hover:text-gold"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
         </div>
       )}
     </div>
