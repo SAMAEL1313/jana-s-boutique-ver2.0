@@ -12,6 +12,8 @@ import { useCart } from "@/context/CartContext";
 
 const linkClass = "link-underline transition-colors hover:text-gold";
 const iconClass = "cursor-pointer text-ink transition-colors hover:text-gold";
+// An invisible 13px ring around a small icon button: a ~44px tap target without changing the layout.
+const tapTarget = "relative after:absolute after:-inset-[13px] after:content-['']";
 
 interface NavLink {
   href: string;
@@ -173,7 +175,7 @@ export default function Navbar() {
         <div className="flex w-32 items-center gap-5">
           <button
             type="button"
-            className="cursor-pointer lg:hidden"
+            className={`${tapTarget} cursor-pointer lg:hidden`}
             onClick={() => setIsMenuOpen((open) => !open)}
             aria-label={isMenuOpen ? "Close menu" : "Open menu"}
             aria-expanded={isMenuOpen}
@@ -181,7 +183,7 @@ export default function Navbar() {
           >
             {isMenuOpen ? <FaTimes size={18} className={iconClass} /> : <FaBars size={18} className={iconClass} />}
           </button>
-          <button type="button" className="cursor-pointer" onClick={() => setIsSearchOpen(true)} aria-label="Search">
+          <button type="button" className={`${tapTarget} cursor-pointer`} onClick={() => setIsSearchOpen(true)} aria-label="Search">
             <FaSearch size={18} className={iconClass} />
           </button>
         </div>
@@ -204,7 +206,7 @@ export default function Navbar() {
           <AccountMenu onOpenBag={() => setIsCartOpen(true)} />
           {!isAdmin && (
             <button
-              className="relative cursor-pointer"
+              className={`${tapTarget} cursor-pointer`}
               // Guests can browse, but the bag needs an account.
               onClick={() => (currentUser ? setIsCartOpen(true) : router.push("/auth?form=login"))}
               aria-label="Open cart"
@@ -220,9 +222,10 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Phone and tablet menu */}
+      {/* Phone and tablet menu. 9rem ≈ the header above it (142px with the wordmark showing), so the menu ends at the
+          bottom of the screen and scrolls, also on landscape phones. dvh follows the phone's browser bars. */}
       {isMenuOpen && (
-        <ul id="mobile-menu" className="max-h-[70vh] overflow-y-auto border-t border-line px-6 py-3 lg:hidden">
+        <ul id="mobile-menu" className="max-h-[calc(100dvh-9rem)] overflow-y-auto border-t border-line px-6 py-3 lg:hidden">
           {NAV.map((entry) =>
             "items" in entry ? (
               <li key={entry.label} className="py-2">
@@ -230,7 +233,7 @@ export default function Navbar() {
                 <ul className="mt-1 ml-4">
                   {entry.items.map((item) => (
                     <li key={item.href}>
-                      <Link href={item.href} onClick={closeMenu} className="block py-1.5 transition-colors hover:text-gold">
+                      <Link href={item.href} onClick={closeMenu} className="block py-2.5 transition-colors hover:text-gold">
                         {item.label}
                       </Link>
                     </li>
@@ -242,7 +245,7 @@ export default function Navbar() {
                 <Link
                   href={entry.href}
                   onClick={closeMenu}
-                  className="block py-2 font-display text-sm font-semibold tracking-[0.2em] uppercase transition-colors hover:text-gold"
+                  className="block py-3 font-display text-sm font-semibold tracking-[0.2em] uppercase transition-colors hover:text-gold"
                 >
                   {entry.label}
                 </Link>

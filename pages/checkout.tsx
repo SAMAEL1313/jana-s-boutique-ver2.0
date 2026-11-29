@@ -138,8 +138,6 @@ export default function Checkout() {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.3fr_1fr]">
           {/* Form */}
           <section className="card space-y-4 p-8">
-            {alert && <div className="rounded-sm border border-accent/40 bg-accent/10 p-3 text-accent">{alert}</div>}
-
             {/* Country */}
             <div className="relative">
               <button
@@ -222,6 +220,14 @@ export default function Checkout() {
               <button onClick={handlePayNow} disabled={isProcessing} className="btn w-full py-3.5">
                 {isProcessing ? "Processing..." : "Pay Now"} <span aria-hidden>→</span>
               </button>
+
+              {/* Under Pay Now, not at the top of the form: on a phone the top is off-screen when you tap the button,
+                  and below it the message doesn't push the button away from your finger. */}
+              {alert && (
+                <div role="alert" className="rounded-sm border border-accent/40 bg-accent/10 p-3 text-accent">
+                  {alert}
+                </div>
+              )}
             </div>
           </section>
 

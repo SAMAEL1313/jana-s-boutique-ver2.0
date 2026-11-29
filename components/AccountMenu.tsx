@@ -37,7 +37,8 @@ export default function AccountMenu({ onOpenBag }: Props) {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen(!open)}
-        className="flex cursor-pointer items-center gap-1 text-ink transition-colors hover:text-gold"
+        // after: an invisible 13px ring makes the tap target ~44px tall without changing the layout.
+        className="relative flex cursor-pointer items-center gap-1 text-ink transition-colors after:absolute after:-inset-[13px] after:content-[''] hover:text-gold"
         aria-label="Account menu"
         aria-haspopup="menu"
         aria-expanded={open}
