@@ -45,6 +45,7 @@ next-env.d.ts
 /supabase/.temp/
 /supabase/.branches/
 
-# claude code: personal lesson inbox and local settings
+# claude code: personal lesson inbox, session handoff and local settings
 lessons.md
+handoff.md
 .claude/settings.local.json
