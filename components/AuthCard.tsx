@@ -13,12 +13,13 @@ export default function AuthCard({ title, children }: { title: string; children:
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center overflow-y-auto bg-[url('/images/authbackground.jpg')] bg-cover bg-fixed bg-center p-4">
-      <div className="absolute inset-0 bg-grove/65 dark:bg-black/70" />
-      <ThemeToggle className="absolute top-5 right-5 bg-surface/80" />
+    <div className="fixed inset-0 z-[1000] flex overflow-y-auto bg-[url('/images/authbackground.jpg')] bg-cover bg-fixed bg-center p-4">
+      <div className="fixed inset-0 bg-grove/65 dark:bg-black/70" />
+      {/* z-10: on phones a tall card reaches the top corner and would cover it. */}
+      <ThemeToggle className="absolute top-5 right-5 z-10 bg-surface/80" />
 
       <div
-        className={`card relative w-full max-w-[420px] bg-surface/95 px-9 py-10 text-ink shadow-2xl backdrop-blur-sm transition-all duration-700 ease-out ${fadeIn ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"}`}
+        className={`card relative m-auto w-full max-w-[420px] bg-surface/95 px-9 py-10 text-ink shadow-2xl backdrop-blur-sm transition-all duration-700 ease-out ${fadeIn ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"}`}
       >
         <Link href="/" className="mb-6 flex justify-center" aria-label="Back to the shop">
           <Wordmark size="sm" />
@@ -31,10 +32,6 @@ export default function AuthCard({ title, children }: { title: string; children:
   );
 }
 
-export function AuthInput(props: ComponentProps<"input">) {
-  return <input {...props} className="input-field" />;
-}
-
 export function AuthButton({ children, ...props }: ComponentProps<"button">) {
   return (
     <button {...props} className="btn mt-1 w-full">
@@ -43,8 +40,12 @@ export function AuthButton({ children, ...props }: ComponentProps<"button">) {
   );
 }
 
-export function AuthMessage({ children }: { children: ReactNode }) {
-  return <p className="mt-4 text-center text-sm text-accent">{children}</p>;
+export function AuthMessage({ children, ok }: { children: ReactNode; ok?: boolean }) {
+  return (
+    <p role={ok ? "status" : "alert"} className={`mt-4 text-center text-sm ${ok ? "text-moss" : "text-accent"}`}>
+      {children}
+    </p>
+  );
 }
 
 export function AuthLink({ children, ...props }: ComponentProps<"button">) {

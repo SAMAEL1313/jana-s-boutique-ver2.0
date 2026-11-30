@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { FaChevronDown, FaUserCircle } from "react-icons/fa";
 import { useAuth } from "@/context/AuthContext";
+import { signInPath } from "@/lib/nextPath";
 
 const itemClass =
   "block w-full cursor-pointer rounded-sm px-3 py-2 text-left font-serif text-base text-ink transition-colors hover:bg-surface-2 hover:text-accent";
@@ -13,6 +15,7 @@ interface Props {
 
 /** Account icon with a dropdown of options for guests, customers and the admin. */
 export default function AccountMenu({ onOpenBag }: Props) {
+  const router = useRouter();
   const { currentUser, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -68,10 +71,10 @@ export default function AccountMenu({ onOpenBag }: Props) {
 
           {!currentUser && (
             <>
-              <Link href="/auth?form=login" onClick={close} className={itemClass} role="menuitem">
+              <Link href={signInPath(router.asPath)} onClick={close} className={itemClass} role="menuitem">
                 Sign in
               </Link>
-              <Link href="/auth" onClick={close} className={itemClass} role="menuitem">
+              <Link href={signInPath(router.asPath, "register")} onClick={close} className={itemClass} role="menuitem">
                 Create account
               </Link>
             </>

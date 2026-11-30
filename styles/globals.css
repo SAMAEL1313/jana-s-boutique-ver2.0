@@ -117,15 +117,8 @@ body {
   to { transform: translateY(-10px); opacity: 0; }
 }
 
-@keyframes zoomIn {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.2); }
-  100% { transform: scale(1); }
-}
-
 .animate-slideDown { animation: slideDown 0.3s ease forwards; }
 .animate-slideUp { animation: slideUp 0.3s ease forwards; }
-.animate-zoom { animation: zoomIn 0.3s ease forwards; }
 
 /* Splash screen: the wordmark rises in, then a gold rule draws beneath it */
 @keyframes splashRise {
