@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { AiOutlineHome } from "react-icons/ai";
-import { FaChevronDown } from "react-icons/fa";
+import Field from "@/components/Field";
 import ProductPhoto from "@/components/ProductPhoto";
 import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { stockWarning } from "@/lib/cart";
 import { api } from "@/lib/fetcher";
+import { signInPath } from "@/lib/nextPath";
 import { SHIPPING_COST } from "@/lib/products";
 import type { OrderDTO } from "@/types";
 
@@ -30,8 +32,6 @@ type ShippingInfo = typeof emptyInfo;
 // Older versions kept the address in localStorage under this key; it now lives on the account.
 const legacySavedInfoKey = (email: string) => `savedCheckoutInfo_${email}`;
 
-const inputClass = "input-field";
-
 export default function Checkout() {
   const router = useRouter();
   const { cartItems, clearCart } = useCart();
@@ -39,17 +39,17 @@ export default function Checkout() {
 
   const [info, setInfo] = useState<ShippingInfo>(emptyInfo);
   const [selectedPayment, setSelectedPayment] = useState("GCash");
-  const [countryOpen, setCountryOpen] = useState(false);
   const [saveAddress, setSaveAddress] = useState(false);
   const [alert, setAlert] = useState("");
   const [showGcashModal, setShowGcashModal] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const setField = (field: keyof ShippingInfo) => (value: string) => setInfo((prev) => ({ ...prev, [field]: value }));
+  const setField = (field: keyof ShippingInfo) => (e: ChangeEvent<HTMLInputElement>) =>
+    setInfo((prev) => ({ ...prev, [field]: e.target.value }));
 
   // Guests can browse but must sign in to order.
   useEffect(() => {
-    if (!authLoading && !currentUser) router.replace("/auth?form=login");
+    if (!authLoading && !currentUser) router.replace(signInPath("/checkout"));
   }, [authLoading, currentUser, router]);
 
   // Pre-fill the address saved on the account; offer to save one if there isn't any.
@@ -83,10 +83,15 @@ export default function Checkout() {
   const shippingCost = cartItems.length > 0 ? SHIPPING_COST : 0;
   const total = subtotal + shippingCost;
 
-  const handlePayNow = () => {
+  const handlePayNow = (e: FormEvent) => {
+    e.preventDefault();
+    // Empty fields are caught by `required`, which points at the field; this catches the ones with only spaces.
     const { country: _, ...required } = info;
     if (Object.values(required).some((v) => !v.trim())) return setAlert("Please fill in all required fields!");
     if (cartItems.length === 0) return setAlert("Your cart is empty!");
+    // Buy Now comes here without passing the bag, so check before showing where to send money.
+    const tooMany = cartItems.find((item) => stockWarning(cartItems, item));
+    if (tooMany) return setAlert(`Please fix this in your bag first. ${tooMany.name}: ${stockWarning(cartItems, tooMany)}`);
     if (!authLoading && !currentUser) return setAlert("You must be logged in to place an order.");
     setAlert("");
     setShowGcashModal(true);
@@ -137,43 +142,26 @@ export default function Checkout() {
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.3fr_1fr]">
           {/* Form */}
-          <section className="card space-y-4 p-8">
-            {/* Country */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setCountryOpen(!countryOpen)}
-                className="input-field flex cursor-pointer items-center justify-between text-left"
-              >
-                <span>{info.country}</span>
-                <FaChevronDown size={12} className={`transition-transform duration-200 ${countryOpen ? "rotate-180" : ""}`} />
-              </button>
-              {countryOpen && (
-                <div className="card absolute z-10 mt-1 w-full shadow-lg">
-                  <button
-                    className="w-full cursor-pointer p-2.5 text-left hover:bg-surface-2"
-                    onClick={() => {
-                      setField("country")("Philippines");
-                      setCountryOpen(false);
-                    }}
-                  >
-                    Philippines
-                  </button>
-                </div>
-              )}
+          <form onSubmit={handlePayNow} className="card space-y-4 p-8">
+            <Field label="Country" value={info.country} readOnly />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="First name" value={info.firstName} onChange={setField("firstName")} autoComplete="shipping given-name" required />
+              <Field label="Last name" value={info.lastName} onChange={setField("lastName")} autoComplete="shipping family-name" required />
             </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <input placeholder="First Name" value={info.firstName} onChange={(e) => setField("firstName")(e.target.value)} className={inputClass} />
-              <input placeholder="Last Name" value={info.lastName} onChange={(e) => setField("lastName")(e.target.value)} className={inputClass} />
+            <Field label="Address" value={info.address} onChange={setField("address")} autoComplete="shipping street-address" required />
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="City" value={info.city} onChange={setField("city")} autoComplete="shipping address-level2" required />
+              <Field label="Province" value={info.province} onChange={setField("province")} autoComplete="shipping address-level1" required />
+              <Field
+                label="ZIP / Postal"
+                inputMode="numeric"
+                value={info.zip}
+                onChange={setField("zip")}
+                autoComplete="shipping postal-code"
+                required
+              />
             </div>
-            <input placeholder="Address" value={info.address} onChange={(e) => setField("address")(e.target.value)} className={inputClass} />
-            <div className="grid grid-cols-3 gap-4">
-              <input placeholder="City" value={info.city} onChange={(e) => setField("city")(e.target.value)} className={inputClass} />
-              <input placeholder="Province" value={info.province} onChange={(e) => setField("province")(e.target.value)} className={inputClass} />
-              <input placeholder="ZIP / Postal" value={info.zip} onChange={(e) => setField("zip")(e.target.value)} className={inputClass} />
-            </div>
-            <input type="tel" placeholder="Phone +63" value={info.phone} onChange={(e) => setField("phone")(e.target.value)} className={inputClass} />
+            <Field label="Phone" type="tel" value={info.phone} onChange={setField("phone")} autoComplete="shipping tel" required />
 
             {/* Payment */}
             <div className="space-y-4 border-t border-line pt-6">
@@ -217,7 +205,7 @@ export default function Checkout() {
                 <span className="text-sm">Save this address to my account for next time</span>
               </label>
 
-              <button onClick={handlePayNow} disabled={isProcessing} className="btn w-full py-3.5">
+              <button type="submit" disabled={isProcessing} className="btn w-full py-3.5">
                 {isProcessing ? "Processing..." : "Pay Now"} <span aria-hidden>→</span>
               </button>
 
@@ -229,7 +217,7 @@ export default function Checkout() {
                 </div>
               )}
             </div>
-          </section>
+          </form>
 
           {/* Order summary */}
           <aside className="card h-fit p-8">

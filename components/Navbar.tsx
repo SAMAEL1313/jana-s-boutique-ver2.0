@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/router";
 import { FaBars, FaChevronDown, FaSearch, FaShoppingBag, FaTimes } from "react-icons/fa";
 import AccountMenu from "@/components/AccountMenu";
 import CartSidebar from "@/components/CartSidebar";
@@ -129,7 +128,6 @@ function NavDropdown({ label, items }: DropdownProps) {
 }
 
 export default function Navbar() {
-  const router = useRouter();
   const { currentUser } = useAuth();
   const { cartItems } = useCart();
   const isAdmin = !!currentUser?.isAdmin;
@@ -207,8 +205,7 @@ export default function Navbar() {
           {!isAdmin && (
             <button
               className={`${tapTarget} cursor-pointer`}
-              // Guests can browse, but the bag needs an account.
-              onClick={() => (currentUser ? setIsCartOpen(true) : router.push("/auth?form=login"))}
+              onClick={() => setIsCartOpen(true)}
               aria-label="Open cart"
             >
               <FaShoppingBag size={20} className={iconClass} />

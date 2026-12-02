@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { Trash2, X } from "lucide-react";
 import ProductPhoto from "@/components/ProductPhoto";
+import QuantityStepper from "@/components/QuantityStepper";
 import { useCart } from "@/context/CartContext";
+import { roomFor, stockWarning } from "@/lib/cart";
+import { signInPath } from "@/lib/nextPath";
 import { SHIPPING_COST } from "@/lib/products";
 
 export default function CartSidebar({ onClose }: { onClose: () => void }) {
   const router = useRouter();
-  const { cartItems, removeFromCart } = useCart();
+  const { cartItems, loading, canShop, setQuantity, removeFromCart } = useCart();
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -23,13 +27,16 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
     setTimeout(onClose, 300);
   };
 
-  const stockWarning = (item: (typeof cartItems)[number]) =>
-    item.quantity > item.stock ? `Only ${item.stock} left in stock` : null;
+  // Closing the bag is enough on a shop page; the profile page has nothing to shop.
+  const handleShop = () => {
+    handleClose();
+    if (router.pathname === "/profile") router.push("/");
+  };
 
   const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const shippingCost = cartItems.length > 0 ? SHIPPING_COST : 0;
   const total = subtotal + shippingCost;
-  const hasStockIssues = cartItems.some((item) => stockWarning(item));
+  const hasStockIssues = cartItems.some((item) => stockWarning(cartItems, item));
 
   return (
     <>
@@ -48,10 +55,19 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
           </button>
         </header>
 
-        {cartItems.length === 0 ? (
+        {loading ? (
+          <p className="flex flex-1 items-center justify-center font-display text-xl text-muted italic">Loading your bag...</p>
+        ) : !canShop ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+            <p className="font-display text-xl text-muted italic">Sign in to use your bag.</p>
+            <Link href={signInPath(router.asPath)} className="btn">
+              Sign in
+            </Link>
+          </div>
+        ) : cartItems.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
             <p className="font-display text-xl text-muted italic">Your bag is empty.</p>
-            <button onClick={handleClose} className="btn">
+            <button onClick={handleShop} className="btn">
               Start Shopping
             </button>
           </div>
@@ -59,23 +75,39 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
           <>
             <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-6 py-5">
               {cartItems.map((item) => {
-                const warning = stockWarning(item);
+                const warning = stockWarning(cartItems, item);
                 return (
-                  <div key={`${item.id}_${item.size}`} className="flex gap-4 border-b border-line pb-4 last:border-b-0">
+                  <div key={`${item.id}_${item.size}`} className="flex gap-4 border-b border-line pb-2 last:border-b-0">
                     <div className="relative h-20 w-16 flex-shrink-0 bg-surface-2">
                       <ProductPhoto src={item.imageUrl} alt={item.name} fill sizes="64px" className="object-cover" />
                     </div>
                     <div className="flex-1">
                       <p className="font-display text-lg leading-tight font-semibold">{item.name}</p>
                       {item.size && <p className="mt-1 text-sm text-muted">Size: {item.size}</p>}
-                      <p className="text-sm text-muted">Qty: {item.quantity}</p>
-                      <p className="mt-1">₱{item.price.toLocaleString()}</p>
-                      {warning && <p className="mt-1 text-sm text-accent">{warning}</p>}
+                      <div className="mt-2 flex items-center justify-between gap-3">
+                        <QuantityStepper
+                          quantity={item.quantity}
+                          max={roomFor(cartItems, item)}
+                          onChange={(quantity) => setQuantity(item, quantity)}
+                          name={item.name}
+                        />
+                        <p className="text-right">
+                          ₱{(item.price * item.quantity).toLocaleString()}
+                          {item.quantity > 1 && (
+                            <span className="block text-sm text-muted">₱{item.price.toLocaleString()} each</span>
+                          )}
+                        </p>
+                      </div>
+                      {/* Always takes its line: a warning that comes or goes must not move the buttons of the rows below. */}
+                      <p role="status" className="mt-1 min-h-5 text-sm text-accent">
+                        {warning}
+                      </p>
                     </div>
                     <button
                       onClick={() => removeFromCart(item)}
                       aria-label={`Remove ${item.name}`}
-                      className="h-fit cursor-pointer text-muted transition-colors hover:text-accent"
+                      // 40px tap target; the negative margins keep the icon where it was.
+                      className="-mt-3 -mr-3 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center text-muted transition-colors hover:text-accent"
                     >
                       <Trash2 size={17} />
                     </button>
@@ -96,7 +128,7 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
               <button disabled={hasStockIssues} className="btn w-full" onClick={() => router.push("/checkout")}>
                 {hasStockIssues ? "Fix Quantity" : "Checkout"}
               </button>
-              <button onClick={handleClose} className="mt-3 w-full cursor-pointer text-center text-muted underline-offset-4 hover:text-gold hover:underline">
+              <button onClick={handleShop} className="mt-3 w-full cursor-pointer text-center text-muted underline-offset-4 hover:text-gold hover:underline">
                 Continue Shopping
               </button>
             </footer>

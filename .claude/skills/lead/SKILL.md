@@ -77,6 +77,8 @@ Next: say "ship" to commit and open a PR.
 
 ## 6. Ship (only when the user says so)
 
+Adding to an existing PR? First check that it's still open (`gh pr view <n> --json state`): groupmates merge without warning, and a push to a merged PR's branch never reaches main. If it's merged or closed, branch from the current main and open a new PR.
+
 1. Commit on the task branch with a clear message.
 2. Find where the group repo is: `gh repo view --json isFork,parent`. If origin is a fork, push to origin and run `gh pr create --repo <parent> --base main --head <your-user>:<branch>`. Otherwise push the branch to origin and open the PR there.
 3. PR body: goal, plan, verification evidence, and any SQL the user must apply.

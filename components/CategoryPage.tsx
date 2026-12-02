@@ -17,6 +17,7 @@ export default function CategoryPage({ category, subcategory, breadcrumb }: Prop
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams({ category });
@@ -25,6 +26,7 @@ export default function CategoryPage({ category, subcategory, breadcrumb }: Prop
     api<{ products: Product[] }>(`/api/products?${params}`).then((data) => {
       if (data.success) setProducts(data.products);
       else console.error("Failed to fetch products:", data.message);
+      setFailed(!data.success);
       setLoading(false);
     });
   }, [category, subcategory]);
@@ -45,6 +47,10 @@ export default function CategoryPage({ category, subcategory, breadcrumb }: Prop
       <main className="mx-auto grid max-w-[1400px] grid-cols-1 gap-8 px-6 pt-6 pb-20 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
         {loading ? (
           <p className="text-muted italic">Loading the collection...</p>
+        ) : failed ? (
+          <p role="alert" className="col-span-full text-accent">
+            We couldn&apos;t load these pieces. Please refresh the page.
+          </p>
         ) : products.length === 0 ? (
           <p className="text-muted italic">No pieces here yet — check back soon.</p>
         ) : (

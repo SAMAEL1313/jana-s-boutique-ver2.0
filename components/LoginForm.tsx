@@ -1,8 +1,10 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/router";
-import AuthCard, { AuthButton, AuthInput, AuthLink, AuthMessage } from "@/components/AuthCard";
+import AuthCard, { AuthButton, AuthLink, AuthMessage } from "@/components/AuthCard";
+import Field from "@/components/Field";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/fetcher";
+import { safeNext } from "@/lib/nextPath";
 import type { SessionUser } from "@/types";
 
 export default function LoginForm({ onSwitchToRegister }: { onSwitchToRegister: () => void }) {
@@ -23,18 +25,27 @@ export default function LoginForm({ onSwitchToRegister }: { onSwitchToRegister: 
     const data = await api<{ user: SessionUser }>("/api/auth/login", { body: formData });
     setLoading(false);
 
-    if (data.success) login(data.user);
+    if (data.success) login(data.user, safeNext(router.query.next));
     else setMessage(data.message || "Invalid email or password.");
   };
 
   return (
     <AuthCard title="Sign In">
       <form className="flex flex-col gap-[15px]" onSubmit={handleSubmit}>
-        <AuthInput name="email" type="email" placeholder="Email" value={formData.email} onChange={handleChange} required />
-        <AuthInput
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          value={formData.email}
+          onChange={handleChange}
+          required
+        />
+        <Field
+          label="Password"
           name="password"
           type="password"
-          placeholder="Password"
+          autoComplete="current-password"
           value={formData.password}
           onChange={handleChange}
           required

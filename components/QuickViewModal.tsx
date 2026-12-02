@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import { X } from "lucide-react";
 import ProductPhoto from "@/components/ProductPhoto";
+import QuantityStepper from "@/components/QuantityStepper";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { signInPath } from "@/lib/nextPath";
+import { productListPath } from "@/lib/products";
 import type { Product } from "@/types";
 
 interface SizeConfig {
@@ -66,6 +69,8 @@ export default function QuickViewModal({ product, onClose }: Props) {
   const sizes = sizeConfig(product);
   const isPerfume = product.category === "perfumes";
   const outOfStock = product.stock <= 0;
+  // Signing in from here comes back to this product, opened again.
+  const productPath = `${productListPath(product)}?productId=${product.id}`;
 
   const [size, setSize] = useState<string | null>(sizes.defaultSize);
   const [quantity, setQuantity] = useState(1);
@@ -93,7 +98,7 @@ export default function QuickViewModal({ product, onClose }: Props) {
       return false;
     }
     if (!addToCart({ ...product, price: displayedPrice }, Math.min(qty, product.stock), size)) {
-      router.push("/auth?form=login");
+      router.push(signInPath(productPath));
       return false;
     }
     return true;
@@ -172,24 +177,7 @@ export default function QuickViewModal({ product, onClose }: Props) {
           {/* Quantity */}
           <div className="mb-5 flex items-center gap-4">
             <span className="text-sm text-muted">Quantity</span>
-            <div className="flex items-center rounded-sm border border-line">
-              <button
-                className="h-10 w-10 cursor-pointer transition-colors hover:text-gold"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                aria-label="Decrease quantity"
-              >
-                −
-              </button>
-              <span className="flex h-10 min-w-10 items-center justify-center border-x border-line px-3">{quantity}</span>
-              <button
-                className="h-10 w-10 cursor-pointer transition-colors hover:text-gold disabled:opacity-40"
-                onClick={() => setQuantity((q) => Math.min(q + 1, product.stock))}
-                disabled={outOfStock}
-                aria-label="Increase quantity"
-              >
-                +
-              </button>
-            </div>
+            <QuantityStepper quantity={quantity} max={product.stock} onChange={setQuantity} />
             <span className={`text-sm ${product.stock <= 3 ? "text-accent" : "text-muted"}`}>
               {outOfStock ? "Out of stock" : `${product.stock} left`}
             </span>
@@ -219,13 +207,13 @@ export default function QuickViewModal({ product, onClose }: Props) {
 
           {!currentUser ? (
             <div>
-              <button className="btn w-full" onClick={() => router.push("/auth?form=login")}>
+              <button className="btn w-full" onClick={() => router.push(signInPath(productPath))}>
                 Sign in to Shop
               </button>
               <p className="mt-2 text-center text-sm text-muted">
                 You can browse freely — sign in or{" "}
                 <button
-                  onClick={() => router.push("/auth")}
+                  onClick={() => router.push(signInPath(productPath, "register"))}
                   className="cursor-pointer text-accent underline-offset-4 hover:underline"
                 >
                   create an account

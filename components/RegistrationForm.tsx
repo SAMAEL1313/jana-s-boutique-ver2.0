@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import AuthCard, { AuthButton, AuthInput, AuthLink, AuthMessage } from "@/components/AuthCard";
+import AuthCard, { AuthButton, AuthLink, AuthMessage } from "@/components/AuthCard";
+import Field from "@/components/Field";
 import { api } from "@/lib/fetcher";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -47,21 +48,45 @@ export default function RegistrationForm({ onSwitchToLogin }: Props) {
   return (
     <AuthCard title="Create an Account">
       <form className="flex flex-col gap-[15px]" onSubmit={handleSubmit}>
-        <AuthInput name="firstName" placeholder="First Name" value={formData.firstName} onChange={handleChange} required />
-        <AuthInput name="lastName" placeholder="Last Name" value={formData.lastName} onChange={handleChange} required />
-        <AuthInput name="email" type="email" placeholder="Email" value={formData.email} onChange={handleChange} required />
-        <AuthInput
+        <Field
+          label="First name"
+          name="firstName"
+          autoComplete="given-name"
+          value={formData.firstName}
+          onChange={handleChange}
+          required
+        />
+        <Field
+          label="Last name"
+          name="lastName"
+          autoComplete="family-name"
+          value={formData.lastName}
+          onChange={handleChange}
+          required
+        />
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          value={formData.email}
+          onChange={handleChange}
+          required
+        />
+        <Field
+          label="Password"
           name="password"
           type="password"
-          placeholder="Password"
+          autoComplete="new-password"
           value={formData.password}
           onChange={handleChange}
           required
         />
-        <AuthInput
+        <Field
+          label="Confirm password"
           name="confirmPassword"
           type="password"
-          placeholder="Confirm Password"
+          autoComplete="new-password"
           value={formData.confirmPassword}
           onChange={handleChange}
           required

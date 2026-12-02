@@ -8,7 +8,8 @@ interface AuthContextValue {
   isLoggedIn: boolean;
   /** True until the initial session check finishes. */
   loading: boolean;
-  login: (user: SessionUser) => void;
+  /** Signs in and goes to `next` (already checked with safeNext), or the profile page without one. */
+  login: (user: SessionUser, next?: string | null) => void;
   logout: (redirectTo?: string) => Promise<void>;
   /** Replaces the signed-in user's details after they edit their account. */
   updateUser: (user: SessionUser) => void;
@@ -40,9 +41,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [currentUser, router]);
 
   const login = useCallback(
-    (user: SessionUser) => {
+    (user: SessionUser, next: string | null = null) => {
       setCurrentUser(user);
-      router.replace(user.isAdmin ? "/admindashboard" : "/profile");
+      router.replace(user.isAdmin ? "/admindashboard" : (next ?? "/profile"));
     },
     [router]
   );

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { sameLine } from "@/lib/cart";
 import { api } from "@/lib/fetcher";
 import type { CartItem, Product } from "@/types";
 
@@ -9,21 +10,21 @@ const SAVE_DELAY_MS = 300;
 
 interface CartContextValue {
   cartItems: CartItem[];
+  /** True until we know who is signed in and, for a customer, their saved bag is here. */
+  loading: boolean;
   /** True when a signed-in customer can add to the bag (guests and the admin can't). */
   canShop: boolean;
   /** Returns false (and changes nothing) if the visitor can't shop. */
   addToCart: (product: Product, quantity?: number, size?: string | null) => boolean;
+  setQuantity: (item: Pick<CartItem, "id" | "size">, quantity: number) => void;
   removeFromCart: (item: Pick<CartItem, "id" | "size">) => void;
   clearCart: () => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-const sameLine = (a: Pick<CartItem, "id" | "size">, b: Pick<CartItem, "id" | "size">) =>
-  a.id === b.id && a.size === b.size;
-
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { currentUser } = useAuth();
+  const { currentUser, loading: authLoading } = useAuth();
   const userId = currentUser && !currentUser.isAdmin ? currentUser.id : null;
 
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
@@ -98,13 +99,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return true;
   };
 
+  const setQuantity = (item: Pick<CartItem, "id" | "size">, quantity: number) =>
+    edit((prev) => prev.map((i) => (sameLine(i, item) ? { ...i, quantity } : i)));
+
   const removeFromCart = (item: Pick<CartItem, "id" | "size">) =>
     edit((prev) => prev.filter((i) => !sameLine(i, item)));
 
   const clearCart = () => edit(() => []);
 
   return (
-    <CartContext.Provider value={{ cartItems, canShop: userId !== null, addToCart, removeFromCart, clearCart }}>
+    <CartContext.Provider
+      value={{
+        cartItems,
+        loading: authLoading || loadedFor !== userId,
+        canShop: userId !== null,
+        addToCart,
+        setQuantity,
+        removeFromCart,
+        clearCart,
+      }}
+    >
       {children}
     </CartContext.Provider>
   );

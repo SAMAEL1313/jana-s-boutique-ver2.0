@@ -1,4 +1,5 @@
-import { useEffect, useState, type ChangeEvent, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import Field from "@/components/Field";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/fetcher";
 import type { SessionUser, ShippingAddress } from "@/types";
@@ -12,15 +13,6 @@ function Section({ title, description, children }: { title: string; description:
       <p className="mt-1 mb-6 text-sm text-muted">{description}</p>
       {children}
     </section>
-  );
-}
-
-function Field({ label, ...props }: { label: string } & ComponentProps<"input">) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-sm text-muted">{label}</span>
-      <input {...props} className="input-field" />
-    </label>
   );
 }
 
