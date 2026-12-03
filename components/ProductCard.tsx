@@ -23,7 +23,12 @@ export default function ProductCard({ product, index = 0, initiallyOpen = false 
         viewport={{ once: true, amount: 0.2 }}
         transition={{ duration: 0.6, ease: "easeOut", delay: index * 0.05 }}
       >
-        <div className="relative aspect-[3/4] w-full overflow-hidden bg-surface-2">
+        <button
+          type="button"
+          onClick={() => setShowModal(true)}
+          aria-label={`Quick view: ${product.name}${product.stock <= 0 ? " (sold out)" : ""}`}
+          className="relative block aspect-[3/4] w-full cursor-pointer overflow-hidden bg-surface-2 focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none focus-visible:ring-inset"
+        >
           <ProductPhoto
             src={product.imageUrl}
             alt={product.name}
@@ -36,12 +41,10 @@ export default function ProductCard({ product, index = 0, initiallyOpen = false 
               Sold out
             </span>
           )}
-          <div className="absolute inset-x-0 bottom-4 flex justify-center opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-            <button onClick={() => setShowModal(true)} className="btn shadow-lg">
-              Quick View
-            </button>
-          </div>
-        </div>
+          <span className="absolute inset-x-0 bottom-4 flex justify-center opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100">
+            <span className="btn shadow-lg">Quick View</span>
+          </span>
+        </button>
 
         <button onClick={() => setShowModal(true)} className="block w-full cursor-pointer px-4 py-4 text-left">
           <p className="eyebrow mb-1 !text-[0.65rem]">{product.folder}</p>

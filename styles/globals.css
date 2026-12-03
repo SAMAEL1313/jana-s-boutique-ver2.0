@@ -139,6 +139,17 @@ body {
   .animate-splashRule { animation: none; }
 }
 
+/* People who turned animations off get no movement; end states still show. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
 /* Themed scrollbar for scrollable panels */
 .custom-scrollbar { scrollbar-width: thin; scrollbar-color: var(--gold) transparent; }
 .custom-scrollbar::-webkit-scrollbar { width: 8px; }

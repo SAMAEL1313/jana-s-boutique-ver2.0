@@ -37,6 +37,7 @@ export default function AdminCustomers() {
         </p>
         <input
           type="text"
+          aria-label="Search customers"
           placeholder="Search customers..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}

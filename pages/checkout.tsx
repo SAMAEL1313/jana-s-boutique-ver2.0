@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { AiOutlineHome } from "react-icons/ai";
+import Dialog from "@/components/Dialog";
 import Field from "@/components/Field";
 import ProductPhoto from "@/components/ProductPhoto";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -263,32 +264,35 @@ export default function Checkout() {
 
       {/* GCash modal */}
       {showGcashModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="card w-full max-w-sm overflow-hidden shadow-2xl">
-            <div className="border-b border-line bg-surface-2 p-5 text-center">
-              <h2 className="font-display text-2xl font-medium">Pay with GCash</h2>
-              <span className="text-sm text-muted">Jana&apos;s Boutique | janas.work.ph</span>
-            </div>
+        // Escape is ignored while the order is being placed.
+        <Dialog label="Pay with GCash" onClose={() => !isProcessing && setShowGcashModal(false)}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <div className="card w-full max-w-sm overflow-hidden shadow-2xl">
+              <div className="border-b border-line bg-surface-2 p-5 text-center">
+                <h2 className="font-display text-2xl font-medium">Pay with GCash</h2>
+                <span className="text-sm text-muted">Jana&apos;s Boutique | janas.work.ph</span>
+              </div>
 
-            <div className="space-y-4 p-6 text-center">
-              <p className="text-sm text-muted">Send your payment to the following GCash number:</p>
-              <p className="font-display text-2xl tracking-wider">0948-892-9764</p>
-              <p className="text-lg">
-                Amount: <span className="font-semibold text-accent">₱{total.toLocaleString()}</span>
-              </p>
-              <button type="button" onClick={processOrder} disabled={isProcessing} className="btn w-full">
-                {isProcessing ? "Processing..." : "Confirm Payment"}
-              </button>
-              <button type="button" onClick={() => setShowGcashModal(false)} className="btn-outline w-full">
-                Cancel
-              </button>
-            </div>
+              <div className="space-y-4 p-6 text-center">
+                <p className="text-sm text-muted">Send your payment to the following GCash number:</p>
+                <p className="font-display text-2xl tracking-wider">0948-892-9764</p>
+                <p className="text-lg">
+                  Amount: <span className="font-semibold text-accent">₱{total.toLocaleString()}</span>
+                </p>
+                <button type="button" onClick={processOrder} disabled={isProcessing} className="btn w-full">
+                  {isProcessing ? "Processing..." : "Confirm Payment"}
+                </button>
+                <button type="button" onClick={() => setShowGcashModal(false)} className="btn-outline w-full">
+                  Cancel
+                </button>
+              </div>
 
-            <div className="flex justify-center border-t border-line p-4">
-              <Image src="/images/GCASH.png" alt="GCash Logo" width={96} height={40} className="h-auto w-24" />
+              <div className="flex justify-center border-t border-line p-4">
+                <Image src="/images/GCASH.png" alt="GCash Logo" width={96} height={40} className="h-auto w-24" />
+              </div>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );
