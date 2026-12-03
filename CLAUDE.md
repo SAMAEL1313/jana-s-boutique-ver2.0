@@ -19,7 +19,7 @@ Next.js 15 (Pages Router) · TypeScript · Tailwind v4 · Supabase (Postgres + S
 ## Rules
 
 - **Database:** never edit a migration that is on main (a hook blocks it). Schema or SQL-function changes go through the `db-migration` skill. Never run SQL against the shared Supabase project yourself: the user applies it.
-- **Done means verified:** `typecheck`, `lint` and `test` pass (a Stop hook enforces this for uncommitted changes). Changed pure logic gets a Vitest test in `*.test.ts` next to the file. Visible UI changes get the `ui-verify` skill. Say plainly what you did not verify.
+- **Done means verified:** `typecheck`, `lint` and `test` pass (a Stop hook enforces this for uncommitted changes). Changed pure logic gets a Vitest test in `*.test.ts` next to the file, and so does a new input shape a caller starts sending to a validator (an object instead of a JSON string, an empty value meaning "none"). Visible UI changes get the `ui-verify` skill. Say plainly what you did not verify.
 - **Simplicity:** the smallest change that fully solves the task. No new dependency or abstraction without a reason stated in the plan. Use the ponytail skill if you have it.
 - **Git:** one branch per task off main (`feat/…`, `fix/…`, `chore/…`). Commit, push and open PRs only when the user says so; PRs target the group repo's main. Never push to main, force-push or merge. Never commit `.env` or secrets.
 

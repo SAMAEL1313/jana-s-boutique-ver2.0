@@ -26,6 +26,7 @@ Map each changed file to the routes that show it: `pages/x.tsx` is `/x`, and for
 - The changed behavior matches the acceptance criteria. Click through the actual flow.
 - Feedback that appears after a tap (an error, a success message) must not move the control that was tapped: check its position before and after. Put the message below the button, not above it.
 - A message that depends on who is signed in or on loaded data ("Sign in", "empty", 0) must not show while that is still loading. A local server hides this: delay the request (for example by wrapping `fetch` in the page) and look again.
+- Every form control's accessible name includes its label, not only its value. Read it in the accessibility tree (`read_page`), custom controls too (a button that acts as a select): counting unlabeled `<input>`s misses those.
 - Toggle the theme: readable in both light and dark.
 - Phone sizes, portrait 390×844 **and** landscape 844×390: no horizontal scroll, nav and buttons are usable, and anything that depends on the screen size (content below the fold, modals, fixed elements) still works. Don't call it "not reproducible" after trying desktop only. See "Phone width" below.
 - Take a screenshot of each checked state as evidence.
