@@ -8,19 +8,23 @@ import type { CustomerDTO } from "@/types";
 
 export default function AdminCustomers() {
   const { currentUser } = useAuth();
-  const [customers, setCustomers] = useState<CustomerDTO[]>([]);
+  const [customers, setCustomers] = useState<CustomerDTO[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     if (!currentUser?.isAdmin) return;
     api<{ customers: CustomerDTO[] }>("/api/admin/customers").then((data) => {
       if (data.success) setCustomers(data.customers);
-      else console.error("Error fetching customers:", data.message);
+      else {
+        console.error("Error fetching customers:", data.message);
+        setFailed(true);
+      }
     });
   }, [currentUser]);
 
   const q = searchQuery.toLowerCase();
-  const filteredCustomers = customers.filter(
+  const filteredCustomers = (customers ?? []).filter(
     (c) =>
       c.firstName.toLowerCase().includes(q) || c.lastName.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)
   );
@@ -28,7 +32,9 @@ export default function AdminCustomers() {
   return (
     <AdminLayout title="Customers">
       <div className="mb-6 flex items-center justify-between">
-        <p className="text-muted">{filteredCustomers.length} customer{filteredCustomers.length === 1 ? "" : "s"}</p>
+        <p className="text-muted">
+          {customers ? `${filteredCustomers.length} customer${filteredCustomers.length === 1 ? "" : "s"}` : ""}
+        </p>
         <input
           type="text"
           placeholder="Search customers..."
@@ -38,7 +44,11 @@ export default function AdminCustomers() {
         />
       </div>
 
-      {filteredCustomers.length === 0 ? (
+      {failed ? (
+        <p role="alert" className="text-accent">We couldn&apos;t load the customers. Please refresh the page.</p>
+      ) : !customers ? (
+        <p className="text-muted italic">Loading customers...</p>
+      ) : filteredCustomers.length === 0 ? (
         <p className="text-muted italic">No customers found.</p>
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">

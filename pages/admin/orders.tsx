@@ -10,13 +10,17 @@ const td = "px-4 py-3 align-top";
 
 export default function AdminOrders() {
   const { currentUser } = useAuth();
-  const [orders, setOrders] = useState<OrderDTO[]>([]);
+  const [orders, setOrders] = useState<OrderDTO[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!currentUser?.isAdmin) return;
     api<{ orders: OrderDTO[] }>("/api/orders").then((data) => {
       if (data.success) setOrders(data.orders);
-      else console.error("Error fetching orders:", data.message);
+      else {
+        console.error("Error fetching orders:", data.message);
+        setFailed(true);
+      }
     });
   }, [currentUser]);
 
@@ -38,7 +42,19 @@ export default function AdminOrders() {
           </thead>
 
           <tbody className="divide-y divide-line bg-surface text-ink">
-            {orders.length === 0 ? (
+            {failed ? (
+              <tr>
+                <td colSpan={10} className="px-4 py-4 text-center text-accent">
+                  <span role="alert">We couldn&apos;t load the orders. Please refresh the page.</span>
+                </td>
+              </tr>
+            ) : !orders ? (
+              <tr>
+                <td colSpan={10} className="px-4 py-4 text-center text-muted italic">
+                  Loading orders...
+                </td>
+              </tr>
+            ) : orders.length === 0 ? (
               <tr>
                 <td colSpan={10} className="px-4 py-4 text-center text-muted">
                   No orders found.
