@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { Trash2, X } from "lucide-react";
+import Dialog from "@/components/Dialog";
 import ProductPhoto from "@/components/ProductPhoto";
 import QuantityStepper from "@/components/QuantityStepper";
 import { useCart } from "@/context/CartContext";
@@ -39,7 +40,7 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
   const hasStockIssues = cartItems.some((item) => stockWarning(cartItems, item));
 
   return (
-    <>
+    <Dialog label="Your bag" onClose={handleClose}>
       <div
         onClick={handleClose}
         className={`fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 ${isVisible ? "opacity-100" : "opacity-0"}`}
@@ -50,7 +51,8 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
       >
         <header className="flex items-center justify-between border-b border-line px-6 py-5">
           <h2 className="font-display text-2xl font-semibold">Your Bag</h2>
-          <button onClick={handleClose} className="cursor-pointer text-muted transition-colors hover:text-accent" aria-label="Close cart">
+          {/* p-2.5 around the 22px icon = a 42px tap target; -m-2.5 keeps the icon where it was. */}
+          <button onClick={handleClose} className="-m-2.5 cursor-pointer p-2.5 text-muted transition-colors hover:text-accent" aria-label="Close cart">
             <X size={22} />
           </button>
         </header>
@@ -135,6 +137,6 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
           </>
         )}
       </aside>
-    </>
+    </Dialog>
   );
 }

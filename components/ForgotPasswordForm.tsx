@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/router";
+import Link from "next/link";
 import AuthCard, { AuthButton, AuthMessage } from "@/components/AuthCard";
 import Field from "@/components/Field";
 import { api } from "@/lib/fetcher";
@@ -9,8 +9,7 @@ interface Props {
   backHref?: string;
 }
 
-export default function ForgotPasswordForm({ title = "Forgot Password", backHref = "/auth" }: Props) {
-  const router = useRouter();
+export default function ForgotPasswordForm({ title = "Forgot Password", backHref = "/auth?form=login" }: Props) {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [ok, setOk] = useState(false);
@@ -42,11 +41,10 @@ export default function ForgotPasswordForm({ title = "Forgot Password", backHref
 
       {message && <AuthMessage ok={ok}>{message}</AuthMessage>}
 
-      <p
-        className="mt-[15px] cursor-pointer text-center text-sm text-muted underline"
-        onClick={() => router.push(backHref)}
-      >
-        Back to login
+      <p className="mt-[5px] text-center text-sm">
+        <Link href={backHref} className="inline-block py-2.5 text-muted underline hover:text-gold">
+          Back to login
+        </Link>
       </p>
     </AuthCard>
   );

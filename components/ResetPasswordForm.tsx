@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import AuthCard, { AuthButton, AuthMessage } from "@/components/AuthCard";
 import Field from "@/components/Field";
@@ -60,8 +61,10 @@ export default function ResetPasswordForm() {
 
       {(message || (router.isReady && !token)) && <AuthMessage ok={done}>{message || "Invalid or missing token."}</AuthMessage>}
 
-      <p className="mt-[15px] cursor-pointer text-center text-sm text-muted underline" onClick={() => router.push("/auth")}>
-        Back to login
+      <p className="mt-[5px] text-center text-sm">
+        <Link href="/auth?form=login" className="inline-block py-2.5 text-muted underline hover:text-gold">
+          Back to login
+        </Link>
       </p>
     </AuthCard>
   );

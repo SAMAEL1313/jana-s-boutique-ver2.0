@@ -8,6 +8,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { useDismiss } from "@/lib/useDismiss";
 
 const linkClass = "link-underline transition-colors hover:text-gold";
 const iconClass = "cursor-pointer text-ink transition-colors hover:text-gold";
@@ -64,6 +65,7 @@ function NavDropdown({ label, items }: DropdownProps) {
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // True while the mouse is over the label or its menu: a click there keeps the menu open instead of toggling it shut.
   const hovering = useRef(false);
+  const ref = useRef<HTMLDivElement>(null);
   const expanded = open && !closing;
 
   const show = () => {
@@ -82,9 +84,12 @@ function NavDropdown({ label, items }: DropdownProps) {
     }, 300);
   };
 
+  useDismiss(ref, expanded, hide);
+
   return (
     // Desktop opens on hover. Click (keyboard, touch tablets) still toggles.
     <div
+      ref={ref}
       className="relative"
       onMouseEnter={() => {
         hovering.current = true;

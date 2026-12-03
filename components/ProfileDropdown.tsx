@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { BsPerson } from "react-icons/bs";
 import { FaChevronDown } from "react-icons/fa";
+import { useDismiss } from "@/lib/useDismiss";
 
 interface Props {
   email: string | undefined;
@@ -12,13 +13,7 @@ export default function ProfileDropdown({ email, onSignOut }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  useDismiss(ref, open, () => setOpen(false));
 
   return (
     <div className="relative" ref={ref}>
@@ -26,6 +21,7 @@ export default function ProfileDropdown({ email, onSignOut }: Props) {
         onClick={() => setOpen(!open)}
         className="flex cursor-pointer items-center gap-1.5 text-ink transition-colors hover:text-gold"
         aria-label="Account menu"
+        aria-expanded={open}
       >
         <span className="flex h-9 w-9 items-center justify-center rounded-full border border-line">
           <BsPerson size={18} />

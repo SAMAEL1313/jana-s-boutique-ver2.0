@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { FaChevronDown, FaUserCircle } from "react-icons/fa";
 import { useAuth } from "@/context/AuthContext";
 import { signInPath } from "@/lib/nextPath";
+import { useDismiss } from "@/lib/useDismiss";
 
 const itemClass =
   "block w-full cursor-pointer rounded-sm px-3 py-2 text-left font-serif text-base text-ink transition-colors hover:bg-surface-2 hover:text-accent";
@@ -20,21 +21,8 @@ export default function AccountMenu({ onOpenBag }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
-    };
-    const handleKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [open]);
-
   const close = () => setOpen(false);
+  useDismiss(ref, open, close);
 
   return (
     <div className="relative" ref={ref}>
@@ -91,6 +79,9 @@ export default function AccountMenu({ onOpenBag }: Props) {
               {onOpenBag && (
                 <button
                   onClick={() => {
+                    // Focus the account button first: this item disappears with the menu, and the bag returns focus to
+                    // whatever had it when it opened.
+                    ref.current?.querySelector("button")?.focus();
                     close();
                     onOpenBag();
                   }}

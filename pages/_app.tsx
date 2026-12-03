@@ -1,6 +1,7 @@
 import "@/styles/globals.css";
 import type { AppProps } from "next/app";
 import Head from "next/head";
+import { MotionConfig } from "framer-motion";
 import { Cormorant_Garamond, EB_Garamond } from "next/font/google";
 import SplashScreen from "@/components/SplashScreen";
 import { AuthProvider } from "@/context/AuthContext";
@@ -21,15 +22,17 @@ const body = EB_Garamond({
 export default function App({ Component, pageProps }: AppProps) {
   return (
     <div className={`${heading.variable} ${body.variable} min-h-screen font-serif`}>
-      <Head>
-        <title>Jana&apos;s Boutique</title>
-      </Head>
-      <AuthProvider>
-        <CartProvider>
-          <Component {...pageProps} />
-        </CartProvider>
-      </AuthProvider>
-      <SplashScreen />
+      <MotionConfig reducedMotion="user">
+        <Head>
+          <title>Jana&apos;s Boutique</title>
+        </Head>
+        <AuthProvider>
+          <CartProvider>
+            <Component {...pageProps} />
+          </CartProvider>
+        </AuthProvider>
+        <SplashScreen />
+      </MotionConfig>
     </div>
   );
 }

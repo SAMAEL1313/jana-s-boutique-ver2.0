@@ -43,6 +43,34 @@ export function parseFeatures(value: unknown): Record<string, number> | null {
   return entries.length ? Object.fromEntries(entries) : null;
 }
 
+/** One row of the admin product form's size prices. */
+export interface SizeRow {
+  size: string;
+  price: string;
+}
+
+/**
+ * Turns the admin form's size rows into `features` ({ "50ml": 1890 }). Blank rows are skipped.
+ * Returns an error message for a row without a size, a size listed twice, or a price that isn't above 0.
+ */
+export function sizePrices(rows: SizeRow[]): Record<string, number> | string {
+  const prices: Record<string, number> = {};
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const size = row.size.trim();
+    const price = row.price.trim();
+    if (!size && !price) continue;
+    if (!size) return "Every size price needs a size, e.g. 50ml.";
+    if (seen.has(size.toLowerCase())) return `Size "${size}" is listed twice.`;
+    seen.add(size.toLowerCase());
+    // Number("") is 0, so a blank price is refused here too.
+    const value = Number(price);
+    if (!Number.isFinite(value) || value <= 0) return `Size "${size}" needs a price above 0.`;
+    prices[size] = value;
+  }
+  return prices;
+}
+
 export function serializeProduct(row: Row<"products">): Product {
   return {
     id: row.id,

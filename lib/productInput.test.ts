@@ -33,6 +33,17 @@ describe("parseProductInput", () => {
     expect(parseProductInput({ ...base, features: "{oops" })).toMatch(/^Features must be JSON/);
   });
 
+  // The admin form sends size prices as an object, and {} when every size row was removed.
+  it("keeps size prices sent as an object and stores {} as no size prices", () => {
+    const sized = parseProductInput({ ...base, features: { "50ml": 1890 } });
+    if (typeof sized === "string") throw new Error(sized);
+    expect(sized.data.features).toEqual({ "50ml": 1890 });
+
+    const none = parseProductInput({ ...base, features: {} });
+    if (typeof none === "string") throw new Error(none);
+    expect(none.data.features).toBeNull();
+  });
+
   it("accepts image data URLs only for allowed types", () => {
     const png = `data:image/png;base64,${Buffer.from("fake").toString("base64")}`;
     const result = parseProductInput({ ...base, image: png });
