@@ -1,6 +1,6 @@
 import { resolveMx } from "node:dns/promises";
 
-export const NO_MAIL_DOMAIN_MESSAGE = "That email domain can't receive mail. Please check the address for typos.";
+export const NO_MAIL_DOMAIN_MESSAGE = "Please check your email address.";
 
 /** DNS answers that mean the domain really has no mail server. */
 const NO_MAIL_CODES = new Set(["ENOTFOUND", "ENODATA"]);
