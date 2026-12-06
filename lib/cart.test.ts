@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { oneLess, roomFor, stockWarning } from "@/lib/cart";
+import { oneLess, sameLine, stockWarning } from "@/lib/cart";
 import type { CartItem } from "@/types";
 
 const line = (patch: Partial<CartItem>): CartItem => ({
@@ -11,7 +11,7 @@ const line = (patch: Partial<CartItem>): CartItem => ({
   price: 1490,
   stock: 5,
   overview: null,
-  features: null,
+  sizes: [],
   stylingTip: null,
   imageUrl: null,
   quantity: 1,
@@ -19,21 +19,11 @@ const line = (patch: Partial<CartItem>): CartItem => ({
   ...patch,
 });
 
-describe("roomFor", () => {
-  it("is the whole stock when the product has one line", () => {
-    const small = line({});
-    expect(roomFor([small, line({ id: 2, quantity: 4 })], small)).toBe(5);
-  });
-
-  it("counts other sizes of the same product", () => {
-    const small = line({ quantity: 3 });
-    const medium = line({ size: "Medium", quantity: 3 });
-    expect(roomFor([small, medium], small)).toBe(2);
-  });
-
-  it("never goes below zero", () => {
-    const small = line({ stock: 2 });
-    expect(roomFor([small, line({ stock: 2, size: "Medium", quantity: 5 })], small)).toBe(0);
+describe("sameLine", () => {
+  it("is the same product in the same size", () => {
+    expect(sameLine(line({}), line({ quantity: 3 }))).toBe(true);
+    expect(sameLine(line({}), line({ size: "Medium" }))).toBe(false);
+    expect(sameLine(line({}), line({ id: 2 }))).toBe(false);
   });
 });
 
@@ -50,34 +40,24 @@ describe("oneLess", () => {
 
 describe("stockWarning", () => {
   it("is null while the line fits, including products without sizes", () => {
-    const bag = line({ size: null, quantity: 5 });
-    expect(stockWarning([bag], bag)).toBeNull();
+    expect(stockWarning(line({ quantity: 5 }))).toBeNull();
+    expect(stockWarning(line({ size: null, quantity: 5 }))).toBeNull();
   });
 
-  it("warns about a single line over stock", () => {
-    const small = line({ quantity: 6 });
-    expect(stockWarning([small], small)).toBe("Only 5 left in stock");
+  it("names the size that is over its stock", () => {
+    expect(stockWarning(line({ quantity: 6 }))).toBe("Only 5 left in size Small");
+    expect(stockWarning(line({ size: null, quantity: 6 }))).toBe("Only 5 left in stock");
   });
 
-  it("warns on both sizes when together they're over stock, and clears when one is lowered", () => {
-    const small = line({ quantity: 3 });
-    const medium = line({ size: "Medium", quantity: 3 });
-    expect(stockWarning([small, medium], small)).toBe("Only 5 left across all sizes");
-    expect(stockWarning([small, medium], medium)).toBe("Only 5 left across all sizes");
-
-    const fixed = [line({ quantity: 2 }), medium];
-    expect(fixed.map((i) => stockWarning(fixed, i))).toEqual([null, null]);
+  // Stock is per size now: other sizes in the bag don't use it up.
+  it("doesn't count other sizes of the same product", () => {
+    const small = line({ quantity: 3, stock: 3 });
+    const medium = line({ size: "Medium", quantity: 3, stock: 4 });
+    expect([small, medium].map(stockWarning)).toEqual([null, null]);
   });
 
-  it("asks to remove a size when there are more sizes than pieces left", () => {
-    const small = line({ stock: 1 });
-    const medium = line({ stock: 1, size: "Medium" });
-    expect(stockWarning([small, medium], small)).toBe("Only 1 left across all sizes. Remove a size.");
-    expect(stockWarning([small], small)).toBeNull();
-  });
-
-  it("says a sold-out product has to be removed", () => {
-    const small = line({ stock: 0 });
-    expect(stockWarning([small], small)).toBe("Sold out. Remove it to check out.");
+  it("says a sold-out size or product has to be removed", () => {
+    expect(stockWarning(line({ stock: 0 }))).toBe("Size Small is sold out. Remove it to check out.");
+    expect(stockWarning(line({ size: null, stock: 0 }))).toBe("Sold out. Remove it to check out.");
   });
 });

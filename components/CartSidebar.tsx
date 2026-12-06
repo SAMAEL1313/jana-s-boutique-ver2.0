@@ -6,7 +6,7 @@ import Dialog from "@/components/Dialog";
 import ProductPhoto from "@/components/ProductPhoto";
 import QuantityStepper from "@/components/QuantityStepper";
 import { useCart } from "@/context/CartContext";
-import { roomFor, stockWarning } from "@/lib/cart";
+import { stockWarning } from "@/lib/cart";
 import { signInPath } from "@/lib/nextPath";
 import { SHIPPING_COST } from "@/lib/products";
 
@@ -37,7 +37,7 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
   const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const shippingCost = cartItems.length > 0 ? SHIPPING_COST : 0;
   const total = subtotal + shippingCost;
-  const hasStockIssues = cartItems.some((item) => stockWarning(cartItems, item));
+  const hasStockIssues = cartItems.some((item) => stockWarning(item));
 
   return (
     <Dialog label="Your bag" onClose={handleClose}>
@@ -77,7 +77,7 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
           <>
             <div className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-6 py-5">
               {cartItems.map((item) => {
-                const warning = stockWarning(cartItems, item);
+                const warning = stockWarning(item);
                 return (
                   <div key={`${item.id}_${item.size}`} className="flex gap-4 border-b border-line pb-2 last:border-b-0">
                     <div className="relative h-20 w-16 flex-shrink-0 bg-surface-2">
@@ -89,7 +89,7 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
                       <div className="mt-2 flex items-center justify-between gap-3">
                         <QuantityStepper
                           quantity={item.quantity}
-                          max={roomFor(cartItems, item)}
+                          max={item.stock}
                           onChange={(quantity) => setQuantity(item, quantity)}
                           name={item.name}
                         />

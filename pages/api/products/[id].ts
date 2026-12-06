@@ -2,7 +2,7 @@ import { apiHandler } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { removeProductImages, uploadProductImage } from "@/lib/productImages";
 import { parseProductInput } from "@/lib/productInput";
-import { serializeProduct } from "@/lib/products";
+import { PRODUCT_WITH_SIZES, serializeProduct } from "@/lib/products";
 import { supabase, unwrap } from "@/lib/supabase";
 
 export const config = { api: { bodyParser: { sizeLimit: "8mb" } } };
@@ -29,7 +29,10 @@ export default apiHandler({
     if (input.image) {
       input.data.image_url = await uploadProductImage(id, input.image);
     }
-    const product = unwrap(await supabase.from("products").update(input.data).eq("id", id).select().single());
+    // Sizes first: if they're refused, nothing has changed yet.
+    unwrap(await supabase.rpc("set_product_sizes", { p_product_id: id, p_sizes: input.sizes, p_stock: input.data.stock ?? 0 }));
+    unwrap(await supabase.from("products").update(input.data).eq("id", id));
+    const product = unwrap(await supabase.from("products").select(PRODUCT_WITH_SIZES).eq("id", id).single());
 
     // Clean up photos that are no longer used (replaced, or image URL changed).
     await removeProductImages(id, product.image_url).catch((err) =>

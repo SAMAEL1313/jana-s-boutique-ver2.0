@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { usualSizes } from "../lib/products";
 import { supabase, unwrap } from "../lib/supabase";
 
 const products = [
@@ -21,7 +22,19 @@ async function main() {
   const { count, error } = await supabase.from("products").select("*", { count: "exact", head: true });
   if (error) throw error;
   if (count === 0) {
-    unwrap(await supabase.from("products").insert(products));
+    const rows = unwrap(await supabase.from("products").insert(products).select("id, name"));
+    // Each product gets its usual sizes (perfumes: their priced sizes) with the stock split evenly.
+    for (const { id, name } of rows) {
+      const product = products.find((p) => p.name === name)!;
+      const priced = Object.entries(product.features ?? {});
+      const names = priced.length ? priced.map(([size]) => size) : usualSizes(product);
+      const sizes = names.map((size, n) => ({
+        size,
+        price: priced.find(([s]) => s === size)?.[1] ?? null,
+        stock: Math.floor(product.stock / names.length) + (n < product.stock % names.length ? 1 : 0),
+      }));
+      unwrap(await supabase.rpc("set_product_sizes", { p_product_id: id, p_sizes: sizes, p_stock: product.stock }));
+    }
     console.log(`Seeded ${products.length} sample products.`);
   } else {
     console.log("Products already exist — skipping product seed.");

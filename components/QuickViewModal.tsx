@@ -7,55 +7,8 @@ import QuantityStepper from "@/components/QuantityStepper";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { signInPath } from "@/lib/nextPath";
-import { productListPath } from "@/lib/products";
+import { productListPath, sizeDetails, sizeLabel } from "@/lib/products";
 import type { Product } from "@/types";
-
-interface SizeConfig {
-  options: string[];
-  defaultSize: string | null;
-  label: string;
-}
-
-/** Size choices per product type. Products with per-size prices use those sizes instead. */
-function sizeConfig(product: Product): SizeConfig {
-  if (product.features) {
-    const options = Object.keys(product.features);
-    return { options, defaultSize: options[0] ?? null, label: "Size" };
-  }
-
-  switch (product.subcategory ?? product.category) {
-    case "flats":
-    case "heels":
-    case "sandals":
-      return { options: ["36", "37", "38", "39", "40", "41"], defaultSize: "39", label: "Size" };
-    case "perfumes":
-      return { options: ["30ml", "50ml", "75ml", "100ml"], defaultSize: "50ml", label: "Size" };
-    case "necklace":
-      return {
-        options: ["14 inches", "16 inches", "18 inches", "20 inches", "24 inches"],
-        defaultSize: "16 inches",
-        label: "Length",
-      };
-    case "bracelets":
-      return {
-        options: ["Small (6–6.5 inches)", "Medium (6.5–7 inches)", "Large (7–7.5 inches)"],
-        defaultSize: "Medium (6.5–7 inches)",
-        label: "Wrist Size",
-      };
-    case "rings":
-      return { options: ["5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5"], defaultSize: "6", label: "Ring Size" };
-    case "tops":
-    case "bottoms":
-    case "capes":
-    case "cloaks":
-    case "robes":
-    case "dresses":
-      return { options: ["Small", "Medium", "Large"], defaultSize: "Medium", label: "Size" };
-    default:
-      // earrings, handbags
-      return { options: [], defaultSize: null, label: "Size" };
-  }
-}
 
 interface Props {
   product: Product;
@@ -67,18 +20,21 @@ export default function QuickViewModal({ product, onClose }: Props) {
   const { addToCart } = useCart();
   const { currentUser } = useAuth();
 
-  const sizes = sizeConfig(product);
   const isPerfume = product.category === "perfumes";
-  const outOfStock = product.stock <= 0;
   // Signing in from here comes back to this product, opened again.
   const productPath = `${productListPath(product)}?productId=${product.id}`;
 
-  const [size, setSize] = useState<string | null>(sizes.defaultSize);
+  // Start on the first size that is in stock.
+  const [size, setSize] = useState<string | null>(
+    () => (product.sizes.find((s) => s.stock > 0) ?? product.sizes[0])?.size ?? null
+  );
   const [quantity, setQuantity] = useState(1);
   const [show, setShow] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
 
-  const displayedPrice = (size ? product.features?.[size] : undefined) ?? product.price;
+  // Price and stock of the chosen size (or of the product, when it has no sizes).
+  const { price: displayedPrice, stock } = sizeDetails(product, size);
+  const outOfStock = stock <= 0;
 
   useEffect(() => {
     setShow(true);
@@ -98,7 +54,7 @@ export default function QuickViewModal({ product, onClose }: Props) {
       alert("Sorry, this product is out of stock.");
       return false;
     }
-    if (!addToCart({ ...product, price: displayedPrice }, Math.min(qty, product.stock), size)) {
+    if (!addToCart({ ...product, price: displayedPrice, stock }, Math.min(qty, stock), size)) {
       router.push(signInPath(productPath));
       return false;
     }
@@ -155,21 +111,27 @@ export default function QuickViewModal({ product, onClose }: Props) {
             <p className="mt-2 font-display text-2xl text-accent">₱{displayedPrice.toLocaleString()}</p>
             <div className="my-5 h-px w-16 bg-gold" />
 
-            {sizes.options.length > 0 && (
+            {product.sizes.length > 0 && (
               <div className="mb-5">
                 <p className="mb-2 text-sm text-muted">
-                  {sizes.label}: <span className="text-ink">{size}</span>
+                  {sizeLabel(product)}: <span className="text-ink">{size}</span>
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {sizes.options.map((s) => (
+                  {product.sizes.map((s) => (
                     <button
-                      key={s}
-                      onClick={() => setSize(s)}
-                      className={`min-h-10 cursor-pointer rounded-sm border px-3 py-1 text-sm transition-colors ${
-                        size === s ? "border-forest bg-forest text-forest-ink" : "border-line hover:border-gold"
+                      key={s.size}
+                      onClick={() => {
+                        setSize(s.size);
+                        setQuantity((q) => Math.max(1, Math.min(q, s.stock)));
+                      }}
+                      disabled={s.stock <= 0}
+                      aria-pressed={size === s.size}
+                      aria-label={s.stock <= 0 ? `${s.size} (sold out)` : undefined}
+                      className={`min-h-10 cursor-pointer rounded-sm border px-3 py-1 text-sm transition-colors disabled:cursor-not-allowed disabled:line-through disabled:opacity-50 ${
+                        size === s.size ? "border-forest bg-forest text-forest-ink" : "border-line hover:border-gold"
                       }`}
                     >
-                      {s}
+                      {s.size}
                     </button>
                   ))}
                 </div>
@@ -179,9 +141,9 @@ export default function QuickViewModal({ product, onClose }: Props) {
             {/* Quantity */}
             <div className="mb-5 flex items-center gap-4">
               <span className="text-sm text-muted">Quantity</span>
-              <QuantityStepper quantity={quantity} max={product.stock} onChange={setQuantity} />
-              <span className={`text-sm ${product.stock <= 3 ? "text-accent" : "text-muted"}`}>
-                {outOfStock ? "Out of stock" : `${product.stock} left`}
+              <QuantityStepper quantity={quantity} max={stock} onChange={setQuantity} />
+              <span className={`text-sm ${stock <= 3 ? "text-accent" : "text-muted"}`}>
+                {outOfStock ? "Out of stock" : `${stock} left`}
               </span>
             </div>
 
@@ -189,12 +151,12 @@ export default function QuickViewModal({ product, onClose }: Props) {
             {/* md:min-h-24: on short screens (landscape phones) the column scrolls instead of squeezing this to 0px. */}
             <div className="custom-scrollbar mb-6 min-h-0 flex-1 space-y-4 overflow-y-auto pr-3 leading-relaxed md:min-h-24">
               {product.overview && <p>{product.overview}</p>}
-              {isPerfume && product.features && (
+              {isPerfume && product.sizes.some((s) => s.price !== null) && (
                 <ul className="space-y-1">
-                  {Object.entries(product.features).map(([key, value]) => (
-                    <li key={key} className="flex justify-between border-b border-dotted border-line pb-1">
-                      <span className="text-muted">{key}</span>
-                      <span>₱{value.toLocaleString()}</span>
+                  {product.sizes.map((s) => (
+                    <li key={s.size} className="flex justify-between border-b border-dotted border-line pb-1">
+                      <span className="text-muted">{s.size}</span>
+                      <span>₱{(s.price ?? product.price).toLocaleString()}</span>
                     </li>
                   ))}
                 </ul>

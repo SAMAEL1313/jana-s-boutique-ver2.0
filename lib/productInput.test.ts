@@ -26,22 +26,40 @@ describe("parseProductInput", () => {
     expect(parseProductInput({ ...base, stock: "-2" })).toBe("Stock must be a non-negative whole number.");
   });
 
-  it("parses perfume size prices from JSON and rejects bad JSON", () => {
-    const result = parseProductInput({ ...base, category: "perfumes", features: '{"50ml": 1890, "100ml": "2990"}' });
+  it("reads sizes and makes the stock their total", () => {
+    const result = parseProductInput({
+      ...base,
+      stock: "99",
+      sizes: [
+        { size: "Small", price: null, stock: 4 },
+        { size: "Large", price: 1690, stock: 3 },
+      ],
+    });
     if (typeof result === "string") throw new Error(result);
-    expect(result.data.features).toEqual({ "50ml": 1890, "100ml": 2990 });
-    expect(parseProductInput({ ...base, features: "{oops" })).toMatch(/^Features must be JSON/);
+    expect(result.sizes).toEqual([
+      { size: "Small", price: null, stock: 4 },
+      { size: "Large", price: 1690, stock: 3 },
+    ]);
+    expect(result.data.stock).toBe(7);
+    // Kept for app versions that still read size prices from features.
+    expect(result.data.features).toEqual({ Large: 1690 });
   });
 
-  // The admin form sends size prices as an object, and {} when every size row was removed.
-  it("keeps size prices sent as an object and stores {} as no size prices", () => {
-    const sized = parseProductInput({ ...base, features: { "50ml": 1890 } });
-    if (typeof sized === "string") throw new Error(sized);
-    expect(sized.data.features).toEqual({ "50ml": 1890 });
+  // The admin form sends [] when every size row was removed: the single stock field counts then.
+  it("treats missing or empty sizes as a product without sizes", () => {
+    for (const body of [base, { ...base, sizes: [] }]) {
+      const result = parseProductInput(body);
+      if (typeof result === "string") throw new Error(result);
+      expect(result.sizes).toEqual([]);
+      expect(result.data.stock).toBe(3);
+      expect(result.data.features).toBeNull();
+    }
+  });
 
-    const none = parseProductInput({ ...base, features: {} });
-    if (typeof none === "string") throw new Error(none);
-    expect(none.data.features).toBeNull();
+  it("passes on a size error", () => {
+    expect(parseProductInput({ ...base, sizes: [{ size: "Small", stock: -1 }] })).toBe(
+      'Size "Small" needs a stock of 0 or more, in whole numbers.'
+    );
   });
 
   it("accepts image data URLs only for allowed types", () => {

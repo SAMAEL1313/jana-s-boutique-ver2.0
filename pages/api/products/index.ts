@@ -2,7 +2,7 @@ import { apiHandler, str } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth";
 import { uploadProductImage } from "@/lib/productImages";
 import { parseProductInput } from "@/lib/productInput";
-import { serializeProduct } from "@/lib/products";
+import { PRODUCT_WITH_SIZES, serializeProduct } from "@/lib/products";
 import { supabase, unwrap } from "@/lib/supabase";
 
 export const config = { api: { bodyParser: { sizeLimit: "8mb" } } };
@@ -12,7 +12,7 @@ export default apiHandler({
     const category = str(req.query.category).toLowerCase();
     const subcategory = str(req.query.subcategory).toLowerCase();
 
-    let query = supabase.from("products").select("*");
+    let query = supabase.from("products").select(PRODUCT_WITH_SIZES);
     if (category) query = query.eq("category", category);
     if (subcategory) query = query.eq("subcategory", subcategory);
     const rows = unwrap(await query.order("id", { ascending: true }));
@@ -28,19 +28,19 @@ export default apiHandler({
       return res.status(400).json({ success: false, message: input });
     }
 
-    let product = unwrap(await supabase.from("products").insert(input.data).select().single());
-    if (input.image) {
-      try {
-        const imageUrl = await uploadProductImage(product.id, input.image);
-        product = unwrap(
-          await supabase.from("products").update({ image_url: imageUrl }).eq("id", product.id).select().single()
-        );
-      } catch (err) {
-        // Don't leave a half-created product behind if the upload fails.
-        await supabase.from("products").delete().eq("id", product.id);
-        throw err;
+    const { id } = unwrap(await supabase.from("products").insert(input.data).select("id").single());
+    try {
+      unwrap(await supabase.rpc("set_product_sizes", { p_product_id: id, p_sizes: input.sizes, p_stock: input.data.stock ?? 0 }));
+      if (input.image) {
+        const imageUrl = await uploadProductImage(id, input.image);
+        unwrap(await supabase.from("products").update({ image_url: imageUrl }).eq("id", id));
       }
+    } catch (err) {
+      // Don't leave a half-created product behind if saving its sizes or photo fails.
+      await supabase.from("products").delete().eq("id", id);
+      throw err;
     }
+    const product = unwrap(await supabase.from("products").select(PRODUCT_WITH_SIZES).eq("id", id).single());
 
     return res.status(201).json({ success: true, product: serializeProduct(product) });
   },
