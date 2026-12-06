@@ -1,5 +1,6 @@
 import { str } from "@/lib/api";
-import { isCategory, isValidSubcategory, parseFeatures } from "@/lib/products";
+import { isCategory, isValidSubcategory, parseSizes } from "@/lib/products";
+import type { ProductSize } from "@/types";
 import type { Database } from "@/types/supabase";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -12,6 +13,8 @@ export interface ParsedImage {
 
 export type ProductInput = {
   data: Database["public"]["Tables"]["products"]["Insert"];
+  /** Saved with set_product_sizes; empty for a product without sizes. */
+  sizes: ProductSize[];
   image: ParsedImage | null;
 };
 
@@ -30,20 +33,16 @@ export function parseProductInput(body: unknown): ProductInput | string {
   const price = Number(b.price);
   if (!Number.isFinite(price) || price < 0) return "Price must be a non-negative number.";
 
-  const stock = Number(b.stock ?? 0);
+  const sizes = parseSizes(b.sizes ?? []);
+  if (typeof sizes === "string") return sizes;
+
+  // With sizes, the product's stock is their total (the database keeps it that way too).
+  const stock = sizes.length ? sizes.reduce((sum, s) => sum + s.stock, 0) : Number(b.stock ?? 0);
   if (!Number.isInteger(stock) || stock < 0) return "Stock must be a non-negative whole number.";
 
-  let features: Record<string, number> | null = null;
-  if (typeof b.features === "string" && b.features.trim()) {
-    try {
-      features = parseFeatures(JSON.parse(b.features));
-    } catch {
-      return 'Features must be JSON, e.g. {"50ml": 1890, "100ml": 2990}.';
-    }
-    if (!features) return 'Features must map sizes to prices, e.g. {"50ml": 1890}.';
-  } else if (b.features && typeof b.features === "object") {
-    features = parseFeatures(b.features);
-  }
+  // Still written for app versions that read size prices from features; the app now uses product_sizes.
+  const priced = sizes.filter((s) => s.price !== null);
+  const features = priced.length ? Object.fromEntries(priced.map((s) => [s.size, s.price])) : null;
 
   let image: ParsedImage | null = null;
   if (typeof b.image === "string" && b.image) {
@@ -66,6 +65,7 @@ export function parseProductInput(body: unknown): ProductInput | string {
       features,
       image_url: str(b.imageUrl) || null,
     },
+    sizes,
     image,
   };
 }

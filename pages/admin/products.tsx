@@ -6,7 +6,7 @@ import Field from "@/components/Field";
 import ProductPhoto from "@/components/ProductPhoto";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/fetcher";
-import { CATEGORIES, folderLabel, sizePrices, type SizeRow } from "@/lib/products";
+import { CATEGORIES, folderLabel, parseSizes, usualSizes, type SizeRow } from "@/lib/products";
 import type { Category, Product } from "@/types";
 
 interface FormState {
@@ -42,7 +42,7 @@ const toForm = (p: Product): FormState => ({
   name: p.name,
   price: String(p.price),
   overview: p.overview ?? "",
-  sizes: Object.entries(p.features ?? {}).map(([size, price]) => ({ size, price: String(price) })),
+  sizes: p.sizes.map((s) => ({ size: s.size, price: s.price === null ? "" : String(s.price), stock: String(s.stock) })),
   stylingTip: p.stylingTip ?? "",
   category: p.category,
   subcategory: p.subcategory,
@@ -102,9 +102,9 @@ export default function AdminProducts() {
 
   const save = async () => {
     if (!form) return;
-    const features = sizePrices(form.sizes);
-    if (typeof features === "string") {
-      alert(features);
+    const sizes = parseSizes(form.sizes);
+    if (typeof sizes === "string") {
+      alert(sizes);
       return;
     }
     setSaving(true);
@@ -115,7 +115,7 @@ export default function AdminProducts() {
         name: form.name,
         price: form.price === "" ? 0 : Number(form.price),
         overview: form.overview,
-        features, // {} when there are no sizes: the server stores that as no size prices
+        sizes, // [] when there are no sizes: the single stock below is used instead
         stylingTip: form.stylingTip,
         category: form.category,
         subcategory: form.subcategory,
@@ -273,6 +273,9 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
 
   const previewSrc = form.image ?? form.imageUrl;
 
+  const usual = form.category ? usualSizes({ category: form.category, subcategory: form.subcategory }) : [];
+  const totalStock = form.sizes.reduce((sum, row) => sum + (Number(row.stock) || 0), 0);
+
   const setSize = (index: number, patch: Partial<SizeRow>) =>
     onChange({ sizes: form.sizes.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
 
@@ -297,12 +300,14 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
           <Field label="Price (₱)" type="number" min="0" value={form.price} onChange={(e) => onChange({ price: e.target.value })} />
           <Field label="Overview" value={form.overview} onChange={(e) => onChange({ overview: e.target.value })} />
 
-          {/* Size prices: rows instead of typing JSON. Checked by sizePrices() on save. */}
+          {/* Sizes: rows instead of typing JSON. Checked by parseSizes() on save. */}
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1.5 text-sm text-muted">Size prices (optional)</legend>
-            <p className="text-xs text-muted">Each size gets its own price. Leave empty to use the price above and the usual sizes.</p>
+            <legend className="mb-1.5 text-sm text-muted">Sizes (optional)</legend>
+            <p className="text-xs text-muted">
+              Each size has its own stock. Price is optional: leave it empty to use the price above. With no sizes, the single Stock field is used.
+            </p>
             {form.sizes.map((row, i) => (
-              <div key={i} className="flex gap-2">
+              <div key={i} className="flex flex-wrap gap-2">
                 <input
                   className="input-field min-w-0"
                   aria-label={`Size ${i + 1}`}
@@ -313,11 +318,21 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
                 <input
                   className="input-field min-w-0"
                   aria-label={`Price for size ${i + 1} (₱)`}
-                  placeholder="Price (₱)"
+                  placeholder="Price (empty = product price)"
                   type="number"
                   min="0"
                   value={row.price}
                   onChange={(e) => setSize(i, { price: e.target.value })}
+                />
+                <input
+                  className="input-field min-w-0"
+                  aria-label={`Size ${i + 1} stock`}
+                  placeholder="Stock"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={row.stock}
+                  onChange={(e) => setSize(i, { stock: e.target.value })}
                 />
                 <button
                   type="button"
@@ -332,10 +347,19 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
             <button
               type="button"
               className="btn-outline self-start !px-3 !py-2 !text-xs"
-              onClick={() => onChange({ sizes: [...form.sizes, { size: "", price: "" }] })}
+              onClick={() => onChange({ sizes: [...form.sizes, { size: "", price: "", stock: "" }] })}
             >
               Add size
             </button>
+            {form.sizes.length === 0 && usual.length > 0 && (
+              <button
+                type="button"
+                className="btn-outline self-start !px-3 !py-2 !text-xs"
+                onClick={() => onChange({ sizes: usual.map((size) => ({ size, price: "", stock: "" })) })}
+              >
+                Add usual sizes
+              </button>
+            )}
           </fieldset>
 
           <Field label="Styling tip" value={form.stylingTip} onChange={(e) => onChange({ stylingTip: e.target.value })} />
@@ -398,7 +422,11 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
             onChange={(e) => onImage(e.target.files?.[0])}
           />
 
-          <Field label="Stock" type="number" min="0" step="1" value={form.stock} onChange={(e) => onChange({ stock: e.target.value })} />
+          {form.sizes.length === 0 ? (
+            <Field label="Stock" type="number" min="0" step="1" value={form.stock} onChange={(e) => onChange({ stock: e.target.value })} />
+          ) : (
+            <p className="text-sm text-muted">Total stock: {totalStock} (sum of sizes)</p>
+          )}
 
           <div className="mt-2 flex justify-between gap-2">
             <button

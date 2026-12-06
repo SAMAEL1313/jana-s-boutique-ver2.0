@@ -15,14 +15,24 @@ export interface Product {
   /** Display label, e.g. "Shoes > Heels" */
   folder: string;
   price: number;
+  /** For a product with sizes, the total of all sizes. */
   stock: number;
   overview: string | null;
-  /** Optional size label -> price map (perfumes) */
-  features: Record<string, number> | null;
+  /** In display order; empty for products without sizes (earrings, handbags). */
+  sizes: ProductSize[];
   stylingTip: string | null;
   imageUrl: string | null;
 }
 
+// A type, not an interface, so it can be sent to Postgres as Json.
+export type ProductSize = {
+  size: string;
+  /** null: the product's own price */
+  price: number | null;
+  stock: number;
+};
+
+/** A product in one size. `price` and `stock` are that size's (see sizeDetails). */
 export interface CartItem extends Product {
   quantity: number;
   size: string | null;

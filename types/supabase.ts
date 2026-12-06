@@ -104,6 +104,41 @@ export type Database = {
         };
         Relationships: [];
       };
+      product_sizes: {
+        Row: {
+          id: number;
+          product_id: number;
+          size: string;
+          price: number | null;
+          stock: number;
+          sort_order: number;
+        };
+        Insert: {
+          id?: number;
+          product_id: number;
+          size: string;
+          price?: number | null;
+          stock?: number;
+          sort_order?: number;
+        };
+        Update: {
+          id?: number;
+          product_id?: number;
+          size?: string;
+          price?: number | null;
+          stock?: number;
+          sort_order?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "product_sizes_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       orders: {
         Row: {
           id: number;
@@ -280,6 +315,10 @@ export type Database = {
       };
       set_cart: {
         Args: { p_user_id: number; p_items: Json };
+        Returns: undefined;
+      };
+      set_product_sizes: {
+        Args: { p_product_id: number; p_sizes: Json; p_stock: number };
         Returns: undefined;
       };
       hit_rate_limit: {

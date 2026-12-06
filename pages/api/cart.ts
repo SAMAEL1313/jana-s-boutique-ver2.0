@@ -1,6 +1,6 @@
 import { requireCustomerRow } from "@/lib/account";
 import { apiHandler, str } from "@/lib/api";
-import { serializeProduct } from "@/lib/products";
+import { serializeProduct, sizeDetails } from "@/lib/products";
 import { supabase, unwrap } from "@/lib/supabase";
 import type { CartItem } from "@/types";
 
@@ -9,7 +9,7 @@ async function loadCart(userId: number): Promise<CartItem[]> {
   const rows = unwrap(
     await supabase
       .from("cart_items")
-      .select("quantity, size, products(*)")
+      .select("quantity, size, products(*, product_sizes(*))")
       .eq("user_id", userId)
       .order("created_at", { ascending: true })
   );
@@ -17,9 +17,8 @@ async function loadCart(userId: number): Promise<CartItem[]> {
     if (!row.products) return [];
     const product = serializeProduct(row.products);
     const size = row.size || null;
-    // Products with per-size prices (perfumes) are priced by the chosen size.
-    const price = (size ? product.features?.[size] : undefined) ?? product.price;
-    return [{ ...product, price, quantity: row.quantity, size }];
+    // Each line is priced and stocked by its size.
+    return [{ ...product, ...sizeDetails(product, size), quantity: row.quantity, size }];
   });
 }
 

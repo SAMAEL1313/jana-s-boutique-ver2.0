@@ -91,8 +91,8 @@ export default function Checkout() {
     if (Object.values(required).some((v) => !v.trim())) return setAlert("Please fill in all required fields!");
     if (cartItems.length === 0) return setAlert("Your cart is empty!");
     // Buy Now comes here without passing the bag, so check before showing where to send money.
-    const tooMany = cartItems.find((item) => stockWarning(cartItems, item));
-    if (tooMany) return setAlert(`Please fix this in your bag first. ${tooMany.name}: ${stockWarning(cartItems, tooMany)}`);
+    const tooMany = cartItems.find((item) => stockWarning(item));
+    if (tooMany) return setAlert(`Please fix this in your bag first. ${tooMany.name}: ${stockWarning(tooMany)}`);
     if (!authLoading && !currentUser) return setAlert("You must be logged in to place an order.");
     setAlert("");
     setShowGcashModal(true);
