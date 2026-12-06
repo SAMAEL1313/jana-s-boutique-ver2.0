@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/router";
+import { replaySplash } from "@/components/SplashScreen";
 import { api } from "@/lib/fetcher";
 import type { SessionUser } from "@/types";
 
@@ -8,7 +9,7 @@ interface AuthContextValue {
   isLoggedIn: boolean;
   /** True until the initial session check finishes. */
   loading: boolean;
-  /** Signs in and goes to `next` (already checked with safeNext), or the profile page without one. */
+  /** Signs in and goes to `next` (already checked with safeNext), or the home page (replaying the splash) without one. */
   login: (user: SessionUser, next?: string | null) => void;
   logout: (redirectTo?: string) => Promise<void>;
   /** Replaces the signed-in user's details after they edit their account. */
@@ -43,7 +44,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     (user: SessionUser, next: string | null = null) => {
       setCurrentUser(user);
-      router.replace(user.isAdmin ? "/admindashboard" : (next ?? "/profile"));
+      if (user.isAdmin) {
+        router.replace("/admindashboard");
+      } else if (next) {
+        router.replace(next);
+      } else {
+        replaySplash();
+        router.replace("/");
+      }
     },
     [router]
   );
