@@ -5,7 +5,14 @@ const SEEN_KEY = "splashSeen";
 const SHOW_MS = 1800;
 const FADE_MS = 600;
 
-/** Branded intro shown over the site on the first page load of a browser session. */
+const REPLAY_EVENT = "splash:replay";
+
+/** Plays the splash again, e.g. right after signing in. */
+export function replaySplash() {
+  window.dispatchEvent(new Event(REPLAY_EVENT));
+}
+
+/** Branded intro shown over the site on the first page load of a browser session, and after sign-in. */
 export default function SplashScreen() {
   // Rendered on the server too, so the page never flashes before the splash.
   const [phase, setPhase] = useState<"show" | "fade" | "gone">("show");
@@ -18,18 +25,19 @@ export default function SplashScreen() {
     } catch {
       // Storage unavailable: show the splash every load.
     }
-    if (seen) {
-      setPhase("gone");
-      return;
-    }
+    if (seen) setPhase("gone");
 
-    const fade = setTimeout(() => setPhase("fade"), SHOW_MS);
-    const gone = setTimeout(() => setPhase("gone"), SHOW_MS + FADE_MS);
-    return () => {
-      clearTimeout(fade);
-      clearTimeout(gone);
-    };
+    const replay = () => setPhase("show");
+    window.addEventListener(REPLAY_EVENT, replay);
+    return () => window.removeEventListener(REPLAY_EVENT, replay);
   }, []);
+
+  // show → fade → gone. The "gone" timer backs up onTransitionEnd.
+  useEffect(() => {
+    if (phase === "gone") return;
+    const timer = setTimeout(() => setPhase(phase === "show" ? "fade" : "gone"), phase === "show" ? SHOW_MS : FADE_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
 
   if (phase === "gone") return null;
 

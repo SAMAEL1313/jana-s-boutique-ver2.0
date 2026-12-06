@@ -1,7 +1,11 @@
 import { apiHandler, EMAIL_PATTERN, str } from "@/lib/api";
 import { hashPassword, isAdminEmail } from "@/lib/auth";
+import { hasMailDomain, NO_MAIL_DOMAIN_MESSAGE } from "@/lib/email";
 import { checkRateLimits, clientIp, limits } from "@/lib/rateLimit";
 import { supabase, unwrap } from "@/lib/supabase";
+
+const UNIQUE_VIOLATION = "23505";
+const DUPLICATE_MESSAGE = "An account with this email already exists.";
 
 export default apiHandler({
   async POST(req, res) {
@@ -24,17 +28,25 @@ export default apiHandler({
 
     const existing = unwrap(await supabase.from("users").select("id").eq("email", email).maybeSingle());
     if (existing || isAdminEmail(email)) {
-      return res.status(409).json({ success: false, message: "An account with this email already exists." });
+      return res.status(409).json({ success: false, message: DUPLICATE_MESSAGE });
+    }
+    if (!(await hasMailDomain(email))) {
+      return res.status(400).json({ success: false, message: NO_MAIL_DOMAIN_MESSAGE });
     }
 
-    unwrap(
-      await supabase.from("users").insert({
-        first_name: firstName,
-        last_name: lastName,
-        email,
-        password_hash: await hashPassword(password),
-      })
-    );
+    const { error } = await supabase.from("users").insert({
+      first_name: firstName,
+      last_name: lastName,
+      email,
+      password_hash: await hashPassword(password),
+    });
+    if (error) {
+      // Two sign-ups with the same email at once: the unique constraint stops the second.
+      if (error.code === UNIQUE_VIOLATION) {
+        return res.status(409).json({ success: false, message: DUPLICATE_MESSAGE });
+      }
+      throw error;
+    }
 
     return res.status(201).json({ success: true });
   },

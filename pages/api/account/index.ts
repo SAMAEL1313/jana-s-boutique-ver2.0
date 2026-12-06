@@ -1,6 +1,7 @@
 import { confirmPassword, requireCustomerRow } from "@/lib/account";
 import { apiHandler, EMAIL_PATTERN, str } from "@/lib/api";
 import { clearSessionCookie, isAdminEmail, toSessionUser } from "@/lib/auth";
+import { hasMailDomain, NO_MAIL_DOMAIN_MESSAGE } from "@/lib/email";
 import { toShippingAddress } from "@/lib/shippingAddress";
 import { supabase, unwrap } from "@/lib/supabase";
 
@@ -37,6 +38,9 @@ export default apiHandler({
       const taken = unwrap(await supabase.from("users").select("id").eq("email", email).maybeSingle());
       if (taken || isAdminEmail(email)) {
         return res.status(409).json({ success: false, message: "An account with this email already exists." });
+      }
+      if (!(await hasMailDomain(email))) {
+        return res.status(400).json({ success: false, message: NO_MAIL_DOMAIN_MESSAGE });
       }
     }
 
