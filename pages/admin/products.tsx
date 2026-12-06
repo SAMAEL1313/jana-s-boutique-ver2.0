@@ -280,8 +280,18 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
     // Escape closes the category list if it is open; otherwise it discards the form, the same as Cancel.
     <Dialog label={onDelete ? "Edit product" : "Add product"} onClose={() => (categoryOpen ? setCategoryOpen(false) : onCancel())}>
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+        {/* The close button sits outside the scrolling panel, so it stays in the corner however far down you scroll. */}
+        <div className="relative">
+          <button
+            onClick={onCancel}
+            className="absolute top-3 right-5 z-10 cursor-pointer p-2.5 text-muted transition-colors hover:text-accent"
+            aria-label="Close without saving"
+            title="Close without saving"
+          >
+            <AiOutlineClose size={22} />
+          </button>
         <div className="card custom-scrollbar flex max-h-[90vh] w-[26rem] flex-col gap-4 overflow-y-auto p-7 text-ink shadow-2xl">
-          <h2 className="mb-1 font-display text-3xl font-medium">{onDelete ? "Edit / Delete Product" : "Add Product"}</h2>
+          <h2 className="mb-1 pr-8 font-display text-3xl font-medium">{onDelete ? "Edit / Delete Product" : "Add Product"}</h2>
 
           <Field label="Product name" value={form.name} onChange={(e) => onChange({ name: e.target.value })} />
           <Field label="Price (₱)" type="number" min="0" value={form.price} onChange={(e) => onChange({ price: e.target.value })} />
@@ -410,6 +420,7 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
               {saving ? "Saving..." : onDelete ? "Save" : "Add"}
             </button>
           </div>
+        </div>
         </div>
       </div>
     </Dialog>
