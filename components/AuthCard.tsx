@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
+import { ExclamationCircleIcon } from "@heroicons/react/24/solid";
 import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 
@@ -41,9 +42,21 @@ export function AuthButton({ children, ...props }: ComponentProps<"button">) {
 }
 
 export function AuthMessage({ children, ok }: { children: ReactNode; ok?: boolean }) {
+  if (ok) {
+    return (
+      <p role="status" className="mt-4 text-center text-sm text-moss">
+        {children}
+      </p>
+    );
+  }
+  // Errors get a banner so a failed sign-in can't be missed.
   return (
-    <p role={ok ? "status" : "alert"} className={`mt-4 text-center text-sm ${ok ? "text-moss" : "text-accent"}`}>
-      {children}
+    <p
+      role="alert"
+      className="mt-4 flex items-start gap-2 rounded-md border border-l-4 border-accent bg-accent/10 px-4 py-3 text-base font-semibold text-accent"
+    >
+      <ExclamationCircleIcon aria-hidden className="mt-0.5 size-5 shrink-0" />
+      <span>{children}</span>
     </p>
   );
 }
