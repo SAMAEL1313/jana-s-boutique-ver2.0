@@ -35,7 +35,7 @@ const legacySavedInfoKey = (email: string) => `savedCheckoutInfo_${email}`;
 
 export default function Checkout() {
   const router = useRouter();
-  const { cartItems, clearCart } = useCart();
+  const { cartItems, clearCart, refreshStock } = useCart();
   const { currentUser, loading: authLoading } = useAuth();
 
   const [info, setInfo] = useState<ShippingInfo>(emptyInfo);
@@ -71,6 +71,11 @@ export default function Checkout() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  // Someone else may have bought since the bag loaded: check against current stock.
+  useEffect(() => {
+    refreshStock();
+  }, [refreshStock]);
 
   // Disable scroll when modal is open
   useEffect(() => {

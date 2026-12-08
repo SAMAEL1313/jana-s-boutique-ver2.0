@@ -12,7 +12,7 @@ import { SHIPPING_COST } from "@/lib/products";
 
 export default function CartSidebar({ onClose }: { onClose: () => void }) {
   const router = useRouter();
-  const { cartItems, loading, canShop, setQuantity, removeFromCart } = useCart();
+  const { cartItems, loading, failed, retry, canShop, setQuantity, removeFromCart, refreshStock } = useCart();
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -22,6 +22,11 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
       document.body.style.overflow = "auto";
     };
   }, []);
+
+  // Someone else may have bought since the bag loaded: show current stock.
+  useEffect(() => {
+    refreshStock();
+  }, [refreshStock]);
 
   const handleClose = () => {
     setIsVisible(false);
@@ -59,6 +64,13 @@ export default function CartSidebar({ onClose }: { onClose: () => void }) {
 
         {loading ? (
           <p className="flex flex-1 items-center justify-center font-display text-xl text-muted italic">Loading your bag...</p>
+        ) : failed ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center" role="alert">
+            <p className="font-display text-xl text-muted italic">We couldn&apos;t load your bag.</p>
+            <button onClick={retry} className="btn">
+              Try again
+            </button>
+          </div>
         ) : !canShop ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
             <p className="font-display text-xl text-muted italic">Sign in to use your bag.</p>

@@ -6,6 +6,7 @@ import ProductPhoto from "@/components/ProductPhoto";
 import QuantityStepper from "@/components/QuantityStepper";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { sameLine } from "@/lib/cart";
 import { signInPath } from "@/lib/nextPath";
 import { productListPath, sizeDetails, sizeLabel } from "@/lib/products";
 import type { Product } from "@/types";
@@ -17,7 +18,7 @@ interface Props {
 
 export default function QuickViewModal({ product, onClose }: Props) {
   const router = useRouter();
-  const { addToCart } = useCart();
+  const { addToCart, cartItems, loading: bagLoading, failed: bagFailed } = useCart();
   const { currentUser } = useAuth();
 
   const isPerfume = product.category === "perfumes";
@@ -35,6 +36,11 @@ export default function QuickViewModal({ product, onClose }: Props) {
   // Price and stock of the chosen size (or of the product, when it has no sizes).
   const { price: displayedPrice, stock } = sizeDetails(product, size);
   const outOfStock = stock <= 0;
+  const inBag = cartItems.find((item) => sameLine(item, { id: product.id, size }))?.quantity ?? 0;
+  // How many more of this size fit in the bag.
+  const room = stock - inBag;
+  // Adding before the saved bag is here could overwrite it.
+  const bagReady = !bagLoading && !bagFailed;
 
   useEffect(() => {
     setShow(true);
@@ -49,27 +55,18 @@ export default function QuickViewModal({ product, onClose }: Props) {
     setTimeout(onClose, 300);
   };
 
-  const add = (qty: number) => {
-    if (outOfStock) {
-      alert("Sorry, this product is out of stock.");
-      return false;
-    }
-    if (!addToCart({ ...product, price: displayedPrice, stock }, Math.min(qty, stock), size)) {
-      router.push(signInPath(productPath));
-      return false;
-    }
-    return true;
-  };
+  // Price and stock passed are the chosen size's. "set" is Buy Now: the bag gets exactly this quantity.
+  const add = (mode: "add" | "set") => addToCart({ ...product, price: displayedPrice, stock }, quantity, size, mode);
 
   const handleAddToBag = () => {
-    if (!add(quantity)) return;
+    if (!add("add")) return;
     // Confirm the add, then close so the updated bag count is visible.
     setJustAdded(true);
     setTimeout(handleClose, 900);
   };
 
   const handleBuyNow = () => {
-    if (add(quantity)) router.push("/checkout");
+    if (add("set")) router.push("/checkout");
   };
 
   return (
@@ -144,6 +141,7 @@ export default function QuickViewModal({ product, onClose }: Props) {
               <QuantityStepper quantity={quantity} max={stock} onChange={setQuantity} />
               <span className={`text-sm ${stock <= 3 ? "text-accent" : "text-muted"}`}>
                 {outOfStock ? "Out of stock" : `${stock} left`}
+                {inBag > 0 && ` · ${inBag} in your bag`}
               </span>
             </div>
 
@@ -171,8 +169,8 @@ export default function QuickViewModal({ product, onClose }: Props) {
 
             {!currentUser ? (
               <div>
-                <button className="btn w-full" onClick={() => router.push(signInPath(productPath))}>
-                  Sign in to Shop
+                <button className="btn w-full" onClick={() => router.push(signInPath(productPath))} disabled={outOfStock}>
+                  {outOfStock ? "Out of Stock" : "Sign in to Shop"}
                 </button>
                 <p className="mt-2 text-center text-sm text-muted">
                   You can browse freely — sign in or{" "}
@@ -187,13 +185,32 @@ export default function QuickViewModal({ product, onClose }: Props) {
               </div>
             ) : (
               !currentUser.isAdmin && (
-              <div className="flex gap-3">
-                <button className="btn flex-1" onClick={handleAddToBag} disabled={outOfStock || justAdded}>
-                  {outOfStock ? "Out of Stock" : justAdded ? "Added to Bag ✓" : "Add to Bag"}
-                </button>
-                <button className="btn-outline flex-1" onClick={handleBuyNow} disabled={outOfStock}>
-                  Buy Now
-                </button>
+              <div>
+                <div className="flex gap-3">
+                  <button
+                    className="btn flex-1"
+                    onClick={handleAddToBag}
+                    disabled={outOfStock || justAdded || room <= 0 || !bagReady}
+                  >
+                    {outOfStock
+                      ? "Out of Stock"
+                      : justAdded
+                        ? "Added to Bag ✓"
+                        : room <= 0
+                          ? "All in your bag"
+                          : quantity > room
+                            ? `Add ${room} to Bag`
+                            : "Add to Bag"}
+                  </button>
+                  <button className="btn-outline flex-1" onClick={handleBuyNow} disabled={outOfStock || !bagReady}>
+                    Buy Now
+                  </button>
+                </div>
+                {bagFailed && (
+                  <p className="mt-2 text-center text-sm text-accent" role="alert">
+                    We couldn&apos;t load your bag. Open your bag to try again.
+                  </p>
+                )}
               </div>
               )
             )}
