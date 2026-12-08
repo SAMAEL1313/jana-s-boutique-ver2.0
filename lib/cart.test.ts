@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { oneLess, sameLine, stockWarning } from "@/lib/cart";
+import { oneLess, sameLine, stockWarning, withFreshStock, withLine } from "@/lib/cart";
 import type { CartItem } from "@/types";
 
 const line = (patch: Partial<CartItem>): CartItem => ({
@@ -24,6 +24,66 @@ describe("sameLine", () => {
     expect(sameLine(line({}), line({ quantity: 3 }))).toBe(true);
     expect(sameLine(line({}), line({ size: "Medium" }))).toBe(false);
     expect(sameLine(line({}), line({ id: 2 }))).toBe(false);
+  });
+});
+
+describe("withLine", () => {
+  // The product as quick view passes it: price and stock are the chosen size's.
+  const { quantity: _q, size: _s, ...product } = line({});
+
+  it("adds a new line, capped at the stock", () => {
+    expect(withLine([], product, "Small", 2, "add")).toEqual([line({ quantity: 2 })]);
+    expect(withLine([], product, "Small", 9, "add")).toEqual([line({ quantity: 5 })]);
+  });
+
+  it("adds onto the same product in the same size, never above the stock", () => {
+    expect(withLine([line({ quantity: 1 })], product, "Small", 2, "add")).toEqual([line({ quantity: 3 })]);
+    expect(withLine([line({ quantity: 4 })], product, "Small", 3, "add")).toEqual([line({ quantity: 5 })]);
+  });
+
+  it("keeps other sizes as their own lines", () => {
+    const bag = [line({ quantity: 1 })];
+    expect(withLine(bag, product, "Medium", 2, "add")).toEqual([line({ quantity: 1 }), line({ size: "Medium", quantity: 2 })]);
+  });
+
+  // Buy Now: bag has 1, shopper picks 2, checkout shows 2.
+  it("set makes the line exactly the picked quantity", () => {
+    expect(withLine([line({ quantity: 1 })], product, "Small", 2, "set")).toEqual([line({ quantity: 2 })]);
+    expect(withLine([line({ quantity: 4 })], product, "Small", 1, "set")).toEqual([line({ quantity: 1 })]);
+    expect(withLine([], product, "Small", 2, "set")).toEqual([line({ quantity: 2 })]);
+    expect(withLine([], product, "Small", 9, "set")).toEqual([line({ quantity: 5 })]);
+  });
+
+  // Stock went down since the line was added: the line comes down to it (quick view blocks this add).
+  it("brings a line above the current stock down to it", () => {
+    expect(withLine([line({ quantity: 5 })], { ...product, stock: 3 }, "Small", 1, "add")).toEqual([line({ quantity: 3 })]);
+  });
+
+  it("leaves the bag unchanged when nothing is in stock", () => {
+    const bag = [line({ stock: 0 })];
+    expect(withLine(bag, { ...product, stock: 0 }, "Small", 1, "add")).toBe(bag);
+    expect(withLine([], { ...product, stock: 0 }, "Small", 1, "set")).toEqual([]);
+  });
+});
+
+describe("withFreshStock", () => {
+  it("takes stock and price from the server and keeps the shopper's quantities", () => {
+    const bag = [line({ quantity: 3 }), line({ size: "Medium", quantity: 1 })];
+    const fresh = [line({ quantity: 1, stock: 2, price: 1290 }), line({ size: "Medium", quantity: 1, stock: 0 })];
+    expect(withFreshStock(bag, fresh)).toEqual([
+      line({ quantity: 3, stock: 2, price: 1290 }),
+      line({ size: "Medium", quantity: 1, stock: 0 }),
+    ]);
+  });
+
+  it("keeps lines the server's copy doesn't have yet", () => {
+    const bag = [line({ quantity: 2 }), line({ id: 2, quantity: 1 })];
+    expect(withFreshStock(bag, [line({ stock: 1 })])).toEqual([line({ quantity: 2, stock: 1 }), line({ id: 2, quantity: 1 })]);
+  });
+
+  it("doesn't mix up a product without a size and the same product in a size", () => {
+    const bag = [line({ size: null, quantity: 1 })];
+    expect(withFreshStock(bag, [line({ stock: 0 })])).toEqual(bag);
   });
 });
 

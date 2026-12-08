@@ -13,7 +13,7 @@ Load the Claude in Chrome skill and use its `mcp__claude-in-chrome__*` tools. If
 
 - Check that the dev server serves **this** app: `curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/tops` gives `200`. If nothing responds, start `npm run dev` in the background and wait until it does.
 - If port 3000 answers but every route 404s, another project holds it. Don't stop that server: run `npm run dev -- -p 3001` and use 3001.
-- Never stop a server the user started. Stop the one you started when you're done.
+- Never stop a server the user started. Stop the one you started when you're done, then check the port is free (`netstat -ano | grep :3001`): on Windows, stopping the `npm run dev` task can leave `next dev` running. If it is your leftover (its start time matches), stop that PID.
 
 ## 3. Pick the pages
 
