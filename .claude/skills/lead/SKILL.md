@@ -10,6 +10,7 @@ You own the plan and the result. Subagents own scoped pieces and start cold: you
 ## 1. Understand
 
 - Read the code you need for decisions yourself. Send Explore (`model: haiku`) only for wide sweeps ("every place that reads `stock`").
+- Before planning to drop or tighten an input that comes from configuration (an env value, a login field), check what `.env.example` and the README promise, not only the code that reads it.
 - If the request isn't the best approach, say so now and recommend the better one with the reason.
 - Ask only questions whose answers change the plan.
 
