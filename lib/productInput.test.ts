@@ -19,6 +19,19 @@ describe("parseProductInput", () => {
     expect(typeof parseProductInput({ ...base, category: "Shoes", subcategory: "Heels" })).toBe("object");
   });
 
+  it("refuses a missing or empty price instead of saving 0, but accepts an explicit 0", () => {
+    const { price: _price, ...noPrice } = base;
+    expect(parseProductInput(noPrice)).toBe("Please enter a price.");
+    expect(parseProductInput({ ...base, price: "" })).toBe("Please enter a price.");
+    expect(parseProductInput({ ...base, price: "  " })).toBe("Please enter a price.");
+    expect(parseProductInput({ ...base, price: null })).toBe("Please enter a price.");
+    for (const price of ["0", 0]) {
+      const free = parseProductInput({ ...base, price });
+      if (typeof free === "string") throw new Error(free);
+      expect(free.data.price).toBe(0);
+    }
+  });
+
   it("rejects negative prices and fractional or negative stock", () => {
     expect(parseProductInput({ ...base, price: "-1" })).toBe("Price must be a non-negative number.");
     expect(parseProductInput({ ...base, price: "abc" })).toBe("Price must be a non-negative number.");

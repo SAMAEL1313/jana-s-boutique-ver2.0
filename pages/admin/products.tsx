@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AiOutlineClose, AiOutlineEdit } from "react-icons/ai";
 import AdminLayout from "@/components/AdminLayout";
 import Dialog from "@/components/Dialog";
@@ -68,6 +69,10 @@ export default function AdminProducts() {
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  /** Shown on the page after a save or delete. */
+  const [notice, setNotice] = useState("");
+  /** Shown in the product window when something goes wrong. */
+  const [formError, setFormError] = useState("");
 
   // A failed reload after a save keeps the list already shown; the error only replaces "Loading".
   const loadProducts = async () => {
@@ -91,29 +96,32 @@ export default function AdminProducts() {
 
   const update = (patch: Partial<FormState>) => setForm((prev) => (prev ? { ...prev, ...patch } : prev));
 
+  const openForm = (next: FormState) => {
+    setNotice("");
+    setFormError("");
+    setForm(next);
+  };
+
   const handleImage = async (file: File | undefined) => {
+    setFormError("");
     if (!file) return update({ image: null });
-    if (file.size > 5 * 1024 * 1024) {
-      alert("Image must be 5 MB or smaller.");
-      return;
-    }
+    if (file.size > 5 * 1024 * 1024) return setFormError("Image must be 5 MB or smaller.");
     update({ image: await readAsDataUrl(file) });
   };
 
   const save = async () => {
     if (!form) return;
+    // Cleared first so a repeated server error is removed and announced again (the await lets it re-render).
+    setFormError("");
     const sizes = parseSizes(form.sizes);
-    if (typeof sizes === "string") {
-      alert(sizes);
-      return;
-    }
+    if (typeof sizes === "string") return setFormError(sizes);
     setSaving(true);
     const isEdit = form.id !== undefined;
     const data = await api(isEdit ? `/api/products/${form.id}` : "/api/products", {
       method: isEdit ? "PUT" : "POST",
       body: {
         name: form.name,
-        price: form.price === "" ? 0 : Number(form.price),
+        price: form.price, // the server refuses an empty price
         overview: form.overview,
         sizes, // [] when there are no sizes: the single stock below is used instead
         stylingTip: form.stylingTip,
@@ -127,23 +135,26 @@ export default function AdminProducts() {
     setSaving(false);
 
     if (data.success) {
-      alert(isEdit ? "Product updated successfully!" : "Product added successfully!");
+      setNotice(isEdit ? "Product updated." : "Product added.");
       setForm(null);
       loadProducts();
     } else {
-      alert(`${isEdit ? "Update" : "Add"} failed: ${data.message}`);
+      setFormError(`${isEdit ? "Update" : "Add"} failed: ${data.message}`);
     }
   };
 
+  // Asked for in the product window first (ProductModal), so no confirm() here.
   const remove = async (id: number) => {
-    if (!confirm("Are you sure you want to delete this product?")) return;
+    setFormError("");
+    setSaving(true);
     const data = await api(`/api/products/${id}`, { method: "DELETE" });
+    setSaving(false);
     if (data.success) {
-      alert("Product deleted successfully!");
+      setNotice("Product deleted.");
       setProducts((prev) => prev && prev.filter((p) => p.id !== id));
       setForm(null);
     } else {
-      alert("Delete failed: " + data.message);
+      setFormError(`Delete failed: ${data.message}`);
     }
   };
 
@@ -157,10 +168,16 @@ export default function AdminProducts() {
 
   return (
     <AdminLayout title="Products">
-      <div className="mb-6 flex items-center justify-between">
-        <p className="text-muted">{products ? `${products.length} products in the catalogue` : ""}</p>
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div>
+          <p className="text-muted">{products ? `${products.length} products in the catalogue` : ""}</p>
+          {/* Always rendered so screen readers announce the message when it appears. */}
+          <p role="status" className="text-sm text-moss">
+            {notice}
+          </p>
+        </div>
         <button
-          onClick={() => setForm(emptyForm)}
+          onClick={() => openForm(emptyForm)}
           className="btn"
         >
           Add Product
@@ -212,7 +229,9 @@ export default function AdminProducts() {
                   <td className="px-4 py-3">{product.id}</td>
                   <td className="px-4 py-3">{product.name}</td>
                   <td className="px-4 py-3">₱{product.price.toLocaleString()}</td>
-                  <td className="px-4 py-3">{product.overview}</td>
+                  <td className="px-4 py-3">
+                    <div className="line-clamp-2 max-w-xs">{product.overview}</div>
+                  </td>
                   <td className="px-4 py-3">{product.folder}</td>
                   <td className="px-4 py-3">{product.stock}</td>
                   <td className="px-4 py-3">
@@ -223,7 +242,7 @@ export default function AdminProducts() {
                   <td className="px-4 py-3">
                     <button
                       className="flex cursor-pointer items-center justify-center rounded-sm border border-line p-2 text-ink transition-colors hover:border-gold hover:text-gold"
-                      onClick={() => setForm(toForm(product))}
+                      onClick={() => openForm(toForm(product))}
                       title="Edit / Delete Product"
                     >
                       <AiOutlineEdit size={18} />
@@ -240,6 +259,7 @@ export default function AdminProducts() {
         <ProductModal
           form={form}
           saving={saving}
+          error={formError}
           onChange={update}
           onImage={handleImage}
           onCancel={() => setForm(null)}
@@ -254,6 +274,8 @@ export default function AdminProducts() {
 interface ModalProps {
   form: FormState;
   saving: boolean;
+  /** Problem to show above the buttons; empty for none. */
+  error: string;
   onChange: (patch: Partial<FormState>) => void;
   onImage: (file: File | undefined) => void;
   onCancel: () => void;
@@ -261,9 +283,17 @@ interface ModalProps {
   onDelete?: () => void;
 }
 
-function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDelete }: ModalProps) {
+function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave, onDelete }: ModalProps) {
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [expanded, setExpanded] = useState<Category | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+
+  // "Keep it" disappears when the question closes: put focus back on Delete instead of losing it.
+  const keepProduct = () => {
+    flushSync(() => setConfirmingDelete(false));
+    deleteRef.current?.focus();
+  };
 
   const pick = (category: Category, subcategory: string | null) => {
     onChange({ category, subcategory });
@@ -280,20 +310,24 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
     onChange({ sizes: form.sizes.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
 
   return (
-    // Escape closes the category list if it is open; otherwise it discards the form, the same as Cancel.
-    <Dialog label={onDelete ? "Edit product" : "Add product"} onClose={() => (categoryOpen ? setCategoryOpen(false) : onCancel())}>
+    // Escape closes the category list or the delete question if one is open; otherwise it discards the form, like Cancel.
+    <Dialog
+      label={onDelete ? "Edit product" : "Add product"}
+      onClose={() => (categoryOpen ? setCategoryOpen(false) : confirmingDelete ? keepProduct() : onCancel())}
+    >
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
         {/* The close button sits outside the scrolling panel, so it stays in the corner however far down you scroll. */}
         <div className="relative">
           <button
             onClick={onCancel}
-            className="absolute top-3 right-5 z-10 cursor-pointer p-2.5 text-muted transition-colors hover:text-accent"
+            disabled={saving}
+            className="absolute top-3 right-5 z-10 cursor-pointer p-2.5 text-muted transition-colors hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Close without saving"
             title="Close without saving"
           >
             <AiOutlineClose size={22} />
           </button>
-        <div className="card custom-scrollbar flex max-h-[90vh] w-[26rem] flex-col gap-4 overflow-y-auto p-7 text-ink shadow-2xl">
+        <div className="card custom-scrollbar flex max-h-[90vh] w-[26rem] max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto p-7 text-ink shadow-2xl">
           <h2 className="mb-1 pr-8 font-display text-3xl font-medium">{onDelete ? "Edit / Delete Product" : "Add Product"}</h2>
 
           <Field label="Product name" value={form.name} onChange={(e) => onChange({ name: e.target.value })} />
@@ -428,26 +462,52 @@ function ProductModal({ form, saving, onChange, onImage, onCancel, onSave, onDel
             <p className="text-sm text-muted">Total stock: {totalStock} (sum of sizes)</p>
           )}
 
-          <div className="mt-2 flex justify-between gap-2">
-            <button
-              className="btn-outline"
-              onClick={onCancel}
-            >
-              Cancel
-            </button>
-            {onDelete && (
-              <button className="btn-outline !border-accent !text-accent" onClick={onDelete}>
-                Delete
+          {error && (
+            <p role="alert" className="rounded-md border border-l-4 border-accent bg-accent/10 px-3 py-2 text-sm font-semibold text-accent">
+              {error}
+            </p>
+          )}
+
+          {confirmingDelete && onDelete ? (
+            <div className="mt-2 flex flex-col gap-3">
+              <p className="font-semibold">Delete this product? This can&apos;t be undone.</p>
+              <div className="flex flex-wrap justify-between gap-2">
+                <button className="btn-outline" onClick={keepProduct} disabled={saving} autoFocus>
+                  Keep it
+                </button>
+                <button className="btn-outline !border-accent !text-accent" onClick={onDelete} disabled={saving}>
+                  {saving ? "Deleting..." : "Yes, delete"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-wrap justify-between gap-2">
+              <button
+                className="btn-outline"
+                onClick={onCancel}
+                disabled={saving}
+              >
+                Cancel
               </button>
-            )}
-            <button
-              className="btn"
-              onClick={onSave}
-              disabled={saving}
-            >
-              {saving ? "Saving..." : onDelete ? "Save" : "Add"}
-            </button>
-          </div>
+              {onDelete && (
+                <button
+                  ref={deleteRef}
+                  className="btn-outline !border-accent !text-accent"
+                  onClick={() => setConfirmingDelete(true)}
+                  disabled={saving}
+                >
+                  Delete
+                </button>
+              )}
+              <button
+                className="btn"
+                onClick={onSave}
+                disabled={saving}
+              >
+                {saving ? "Saving..." : onDelete ? "Save" : "Add"}
+              </button>
+            </div>
+          )}
         </div>
         </div>
       </div>

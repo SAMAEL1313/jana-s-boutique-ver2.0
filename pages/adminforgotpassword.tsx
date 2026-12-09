@@ -4,9 +4,9 @@ import AuthCard from "@/components/AuthCard";
 export default function AdminForgotPassword() {
   return (
     <AuthCard title="Admin Password">
+      {/* How to change it (ADMIN_EMAIL / ADMIN_PASSWORD in .env) is in the README, not shown to visitors. */}
       <p className="text-center leading-relaxed">
-        The admin login is set by <code>ADMIN_EMAIL</code> and <code>ADMIN_PASSWORD</code> in the
-        site&apos;s <code>.env</code> file. To change it, edit those values and restart the server.
+        The admin password can&apos;t be reset from the website. Please ask the site owner to change it.
       </p>
       <p className="mt-6 text-center">
         <Link href="/adminlogin" className="text-accent underline-offset-4 hover:underline">

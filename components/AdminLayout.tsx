@@ -15,7 +15,8 @@ const NAV_ITEMS = [
 
 /**
  * Sidebar + top bar shared by every admin page. Redirects non-admins to the
- * admin login (the API routes enforce this server-side too).
+ * admin login (the API routes enforce this server-side too). Below the md
+ * breakpoint the sidebar becomes a row of links above the page and nothing is fixed.
  */
 export default function AdminLayout({ title = "Admin Dashboard", children }: { title?: string; children: ReactNode }) {
   const router = useRouter();
@@ -29,20 +30,20 @@ export default function AdminLayout({ title = "Admin Dashboard", children }: { t
   if (!isAdmin) return null;
 
   return (
-    <div className="flex min-h-screen bg-paper text-ink">
+    <div className="flex min-h-screen flex-col bg-paper text-ink md:flex-row">
       {/* Sidebar */}
-      <aside className="fixed top-0 left-0 flex h-full w-60 flex-col bg-grove text-grove-ink">
-        <Link href="/admindashboard" className="flex justify-center border-b border-grove-line py-6" aria-label="Dashboard">
+      <aside className="flex flex-col bg-grove text-grove-ink md:fixed md:top-0 md:left-0 md:h-full md:w-60">
+        <Link href="/admindashboard" className="flex justify-center border-b border-grove-line py-4 md:py-6" aria-label="Dashboard">
           <Wordmark size="sm" onGrove />
         </Link>
-        <nav className="flex flex-col gap-1 px-4 py-6">
+        <nav className="flex flex-wrap gap-1 px-4 py-3 md:flex-col md:flex-nowrap md:py-6">
           {NAV_ITEMS.map((item) => {
             const active = router.pathname.startsWith(item.path);
             return (
               <Link
                 key={item.path}
                 href={item.path}
-                className={`rounded-sm border-l-2 px-4 py-2.5 font-display text-lg transition-colors ${
+                className={`rounded-sm border-b-2 px-3 py-2 font-display text-base transition-colors md:border-b-0 md:border-l-2 md:px-4 md:py-2.5 md:text-lg ${
                   active
                     ? "border-grove-gold bg-white/10 text-grove-ink"
                     : "border-transparent text-grove-ink/70 hover:bg-white/5 hover:text-grove-ink"
@@ -56,7 +57,7 @@ export default function AdminLayout({ title = "Admin Dashboard", children }: { t
       </aside>
 
       {/* Top bar */}
-      <header className="fixed top-0 right-0 left-60 z-40 flex items-center justify-between border-b border-line bg-paper/90 px-8 py-5 backdrop-blur-md">
+      <header className="relative z-40 flex items-center justify-between border-b border-line bg-paper/90 px-4 py-4 backdrop-blur-md md:fixed md:top-0 md:right-0 md:left-60 md:px-8 md:py-5">
         <div>
           <p className="eyebrow !text-[0.65rem]">Admin</p>
           <h1 className="font-display text-2xl font-medium">{title}</h1>
@@ -67,7 +68,7 @@ export default function AdminLayout({ title = "Admin Dashboard", children }: { t
         </div>
       </header>
 
-      <main className="ml-60 w-full px-8 pt-32 pb-16">{children}</main>
+      <main className="w-full px-4 pt-6 pb-16 md:ml-60 md:px-8 md:pt-32">{children}</main>
     </div>
   );
 }

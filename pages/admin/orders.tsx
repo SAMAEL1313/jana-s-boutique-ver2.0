@@ -7,6 +7,8 @@ import type { OrderDTO } from "@/types";
 
 const th = "px-4 py-3 text-left font-display text-xs font-semibold tracking-[0.2em] text-muted uppercase";
 const td = "px-4 py-3 align-top";
+// Order numbers (ORD-<time>-<n>), amounts, dates and phone numbers stay on one line.
+const tdOneLine = `${td} whitespace-nowrap`;
 
 export default function AdminOrders() {
   const { currentUser } = useAuth();
@@ -63,7 +65,7 @@ export default function AdminOrders() {
             ) : (
               orders.map((order) => (
                 <tr key={order.id} className="hover:bg-surface-2">
-                  <td className={td}>{order.orderNumber}</td>
+                  <td className={tdOneLine}>{order.orderNumber}</td>
                   <td className={td}>{order.email}</td>
                   <td className={td}>
                     <div className="flex flex-col gap-1">
@@ -80,17 +82,17 @@ export default function AdminOrders() {
                       ))}
                     </div>
                   </td>
-                  <td className={td}>₱{order.totalAmount.toLocaleString()}</td>
-                  <td className={td}>₱{order.shippingCost.toLocaleString()}</td>
+                  <td className={tdOneLine}>₱{order.totalAmount.toLocaleString()}</td>
+                  <td className={tdOneLine}>₱{order.shippingCost.toLocaleString()}</td>
                   <td className={td}>{order.paymentMethod}</td>
-                  <td className={td}>{new Date(order.createdAt).toLocaleString()}</td>
+                  <td className={tdOneLine}>{new Date(order.createdAt).toLocaleString()}</td>
                   <td className={td}>
                     {order.firstName} {order.lastName}
                   </td>
                   <td className={td}>
                     {order.address}, {order.city}, {order.province}, {order.zip}
                   </td>
-                  <td className={td}>{order.phone}</td>
+                  <td className={tdOneLine}>{order.phone}</td>
                 </tr>
               ))
             )}
