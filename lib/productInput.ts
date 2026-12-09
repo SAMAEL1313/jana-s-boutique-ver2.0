@@ -30,6 +30,8 @@ export function parseProductInput(body: unknown): ProductInput | string {
   const subcategory = str(b.subcategory).toLowerCase() || null;
   if (!isValidSubcategory(category, subcategory)) return "Please choose a valid subcategory.";
 
+  // Number("") and Number(null) are 0: an empty price must not save as ₱0.
+  if (b.price == null || (typeof b.price === "string" && !b.price.trim())) return "Please enter a price.";
   const price = Number(b.price);
   if (!Number.isFinite(price) || price < 0) return "Price must be a non-negative number.";
 
