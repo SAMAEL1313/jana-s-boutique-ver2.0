@@ -1,0 +1,2242 @@
+diff --git a/.env.example b/.env.example
+index 6d8653f..8ba9205 100644
+--- a/.env.example
++++ b/.env.example
+@@ -15,0 +16,4 @@ GMAIL_PASS=""
++# Google sign-in (Google Cloud > APIs & Services > Credentials > OAuth client, type Web application).
++# Authorized redirect URI: <APP_URL>/api/auth/google/callback. If empty, the button shows a "not set up yet" message.
++GOOGLE_CLIENT_ID=""
++GOOGLE_CLIENT_SECRET=""
+diff --git a/.github/workflows/backup.yml b/.github/workflows/backup.yml
+new file mode 100644
+index 0000000..a0f55af
+--- /dev/null
++++ b/.github/workflows/backup.yml
+@@ -0,0 +1,30 @@
++# Nightly database backup, kept as a private workflow artifact for 7 days.
++# Needs the repository secret SUPABASE_DB_URL (Supabase > Connect > Session pooler connection string).
++# Restore: download the artifact, then  psql "<connection string>" -f backup.sql
++name: Database backup
++
++on:
++  schedule:
++    - cron: "23 18 * * *" # 2:23 AM Manila time
++  workflow_dispatch:
++
++jobs:
++  backup:
++    runs-on: ubuntu-latest
++    steps:
++      - name: Dump the database
++        env:
++          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
++        run: |
++          if [ -z "$SUPABASE_DB_URL" ]; then
++            echo "::error::The SUPABASE_DB_URL secret is not set."
++            exit 1
++          fi
++          docker run --rm -e DB_URL="$SUPABASE_DB_URL" -v "$PWD:/out" postgres:17 \
++            sh -c 'pg_dump "$DB_URL" --schema=public --no-owner --no-privileges -f /out/backup.sql'
++          ls -l backup.sql
++      - uses: actions/upload-artifact@v4
++        with:
++          name: db-backup-${{ github.run_id }}
++          path: backup.sql
++          retention-days: 7
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..a71cd34
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,41 @@
++# Runs on every pull request and on main: app checks, and every migration + check on an empty Postgres.
++name: CI
++
++on:
++  pull_request:
++  push:
++    branches: [main]
++
++jobs:
++  app:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with:
++          node-version: 22
++          cache: npm
++      - run: npm ci
++      - run: npm run typecheck
++      - run: npm run lint
++      - run: npm test
++
++  database:
++    runs-on: ubuntu-latest
++    services:
++      postgres:
++        image: postgres:17
++        env:
++          POSTGRES_PASSWORD: postgres
++        ports: ["5432:5432"]
++        options: >-
++          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
++    env:
++      PGHOST: localhost
++      PGUSER: postgres
++      PGPASSWORD: postgres
++      PGDATABASE: postgres
++    steps:
++      - uses: actions/checkout@v4
++      - name: Migrations, checks and concurrency tests
++        run: bash supabase/ci/run.sh
+diff --git a/CLAUDE.md b/CLAUDE.md
+index d3c147d..bb9846f 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -14 +14 @@ Next.js 15 (Pages Router) · TypeScript · Tailwind v4 · Supabase (Postgres + S
+-- Rules that must be atomic live in Postgres functions and triggers in `supabase/migrations/`: `place_order` (stock check, prices, order insert, sale log), `set_cart_line` (one bag line), `admin_stats`, `hit_rate_limit`, the admin wrappers (`admin_set_order_status`, `admin_cancel_order`, `admin_set_payment_status`, `admin_restock`), and the `orders` triggers (status and payment rules, stock back on cancel). Change them with a new migration, not in TypeScript. Functions raise `JB400`/`JB404`/`JB409`; `sendDbRuleError` in `lib/api.ts` turns those into 400/404/409.
++- Rules that must be atomic live in Postgres functions and triggers in `supabase/migrations/`: `place_order` (stock check, prices, order insert, sale log), `set_cart_line` (one bag line), `admin_stats`, `hit_rate_limit`, the admin wrappers (`admin_set_order_status`, `admin_cancel_order`, `admin_set_payment_status`, `admin_restock`), `admin_low_stock`, `cleanup_expired`, the `orders` triggers (status and payment rules, stock back on cancel) and the `audit_log` triggers on products and orders. Products are hidden (`is_active`), never deleted. Change them with a new migration, not in TypeScript. Functions raise `JB400`/`JB404`/`JB409`; `sendDbRuleError` in `lib/api.ts` turns those into 400/404/409.
+@@ -17,0 +18 @@ Next.js 15 (Pages Router) · TypeScript · Tailwind v4 · Supabase (Postgres + S
++- CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, and every migration + check + two concurrency tests on an empty Postgres (`supabase/ci/run.sh`).
+diff --git a/README.md b/README.md
+index 4093cca..772b330 100644
+--- a/README.md
++++ b/README.md
+@@ -52 +52,9 @@ Add a new file in `supabase/migrations/` named `<YYYYMMDDHHMMSS>_<change>.sql` a
+-Order receipts and password-reset links are sent through Gmail using `GMAIL_USER` and a Gmail [app password](https://support.google.com/accounts/answer/185833) in `GMAIL_PASS`. If these aren't set, checkout still works (the receipt is skipped and logged), but "forgot password" returns an error.
++Order receipts and password-reset links are sent through Gmail using `GMAIL_USER` and a Gmail [app password](https://support.google.com/accounts/answer/185833) in `GMAIL_PASS`. If these aren't set, checkout still works (the receipt is skipped and logged), but "forgot password" says the email couldn't be sent, and the real reason is written to the server log.
++
++## Google sign-in
++
++Create an OAuth client (type *Web application*) in Google Cloud → APIs & Services → Credentials, add `<APP_URL>/api/auth/google/callback` as an authorized redirect URI, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them the "Continue with Google" button shows a "not set up yet" message. A Google sign-in with the same email as an existing account signs into that account.
++
++## Backups and CI
++
++`.github/workflows/ci.yml` runs on every pull request: typecheck, lint, tests, and every migration and check on an empty Postgres (`supabase/ci/run.sh`). `.github/workflows/backup.yml` dumps the database every night as a private artifact kept for 7 days; it needs the repository secret `SUPABASE_DB_URL` (Supabase → Connect → Session pooler). To restore, download the artifact and run `psql "<connection string>" -f backup.sql`.
+diff --git a/components/AccountMenu.tsx b/components/AccountMenu.tsx
+index 1b43f84..7998549 100644
+--- a/components/AccountMenu.tsx
++++ b/components/AccountMenu.tsx
+@@ -4 +4,2 @@ import { useRouter } from "next/router";
+-import { FaChevronDown, FaUserCircle } from "react-icons/fa";
++import { BsPerson } from "react-icons/bs";
++import { FaChevronDown } from "react-icons/fa";
+@@ -31,2 +32,2 @@ export default function AccountMenu({ onOpenBag }: Props) {
+-        // after: an invisible 13px ring makes the tap target ~44px tall without changing the layout.
+-        className="relative flex cursor-pointer items-center gap-1 text-ink transition-colors after:absolute after:-inset-[13px] after:content-[''] hover:text-gold"
++        // after: an invisible 4px ring makes the 36px circle a ~44px tap target without changing the layout.
++        className="group relative flex cursor-pointer items-center gap-1 text-ink transition-colors after:absolute after:-inset-1 after:content-[''] hover:text-gold"
+@@ -37 +38,4 @@ export default function AccountMenu({ onOpenBag }: Props) {
+-        <FaUserCircle size={22} />
++        {/* Round outline like the dark mode button next to it. */}
++        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-line transition-colors group-hover:border-gold">
++          <BsPerson size={18} />
++        </span>
+diff --git a/components/AdminLayout.tsx b/components/AdminLayout.tsx
+index fce3b57..f66fc21 100644
+--- a/components/AdminLayout.tsx
++++ b/components/AdminLayout.tsx
+@@ -13,0 +14 @@ const NAV_ITEMS = [
++  { label: "Activity", path: "/admin/activity" },
+diff --git a/components/LoginForm.tsx b/components/LoginForm.tsx
+index 6f81a3d..07b3682 100644
+--- a/components/LoginForm.tsx
++++ b/components/LoginForm.tsx
+@@ -1,0 +2 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
++import { FcGoogle } from "react-icons/fc";
+@@ -9,0 +11,6 @@ import type { SessionUser } from "@/types";
++const GOOGLE_ERRORS: Record<string, string> = {
++  google_unavailable: "Google sign-in isn't set up yet. Please sign in with your email and password.",
++  google_failed: "Google sign-in didn't work. Please try again.",
++  google_admin: "The admin signs in on the admin login page.",
++};
++
+@@ -54 +61,2 @@ export default function LoginForm({ onSwitchToRegister }: { onSwitchToRegister:
+-        <div className="-mt-2 text-right text-sm">
++        {/* Same size as the admin login page's link. */}
++        <div className="-mt-2 text-right">
+@@ -64 +72,17 @@ export default function LoginForm({ onSwitchToRegister }: { onSwitchToRegister:
+-      {message && <AuthMessage>{message}</AuthMessage>}
++      <div className="my-4 flex items-center gap-3 text-xs text-muted" aria-hidden>
++        <span className="h-px flex-1 bg-line" />
++        or
++        <span className="h-px flex-1 bg-line" />
++      </div>
++      {/* A plain link: the server sends the browser to Google and back. */}
++      <a
++        href={`/api/auth/google?${new URLSearchParams({ next: safeNext(router.query.next) ?? "/" })}`}
++        className="btn-outline flex w-full items-center justify-center gap-2"
++      >
++        <FcGoogle aria-hidden size={18} />
++        Continue with Google
++      </a>
++
++      {(message || GOOGLE_ERRORS[String(router.query.error)]) && (
++        <AuthMessage>{message || GOOGLE_ERRORS[String(router.query.error)]}</AuthMessage>
++      )}
+diff --git a/components/Navbar.tsx b/components/Navbar.tsx
+index a5c1c13..280abee 100644
+--- a/components/Navbar.tsx
++++ b/components/Navbar.tsx
+@@ -16,0 +17,3 @@ const tapTarget = "relative after:absolute after:-inset-[13px] after:content-[''
++/** Round outlined icon button, matching the dark mode button. after: widens the tap target to ~44px. */
++const roundIcon =
++  "relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-line text-ink transition-colors after:absolute after:-inset-1 after:content-[''] hover:border-gold hover:text-gold";
+@@ -178 +181 @@ export default function Navbar() {
+-        <div className="flex w-32 items-center gap-5">
++        <div className="flex w-40 items-center gap-3">
+@@ -189,2 +192,2 @@ export default function Navbar() {
+-          <button type="button" className={`${tapTarget} cursor-pointer`} onClick={() => setIsSearchOpen(true)} aria-label="Search">
+-            <FaSearch size={18} className={iconClass} />
++          <button type="button" className={roundIcon} onClick={() => setIsSearchOpen(true)} aria-label="Search">
++            <FaSearch size={15} />
+@@ -207 +210 @@ export default function Navbar() {
+-        <div className="flex w-32 items-center justify-end gap-5">
++        <div className="flex w-40 items-center justify-end gap-3">
+@@ -211,6 +214,2 @@ export default function Navbar() {
+-            <button
+-              className={`${tapTarget} cursor-pointer`}
+-              onClick={() => setIsCartOpen(true)}
+-              aria-label="Open cart"
+-            >
+-              <FaShoppingBag size={20} className={iconClass} />
++            <button className={roundIcon} onClick={() => setIsCartOpen(true)} aria-label="Open cart">
++              <FaShoppingBag size={16} />
+diff --git a/lib/activity.test.ts b/lib/activity.test.ts
+new file mode 100644
+index 0000000..586ce6e
+--- /dev/null
++++ b/lib/activity.test.ts
+@@ -0,0 +1,40 @@
++import { describe, expect, it } from "vitest";
++import { describeActivity, type ActivityEntry } from "@/lib/activity";
++
++const entry = (patch: Partial<ActivityEntry>): ActivityEntry => ({
++  id: 1,
++  tableName: "products",
++  rowId: 7,
++  action: "update",
++  changes: {},
++  createdAt: "2026-12-11T00:00:00Z",
++  label: "Rose Blazer",
++  ...patch,
++});
++
++describe("describeActivity", () => {
++  it("describes product changes", () => {
++    expect(describeActivity(entry({ action: "insert", changes: { name: "Rose Blazer" } }))).toBe("Added product Rose Blazer");
++    expect(describeActivity(entry({ changes: { is_active: [true, false] } }))).toBe("Rose Blazer: hidden from the store");
++    expect(describeActivity(entry({ changes: { is_active: [false, true] } }))).toBe("Rose Blazer: shown in the store again");
++    expect(describeActivity(entry({ changes: { price: [1890, 1990], reorder_level: [5, 3] } }))).toBe(
++      "Rose Blazer: price 1890 → 1990, low-stock level 5 → 3"
++    );
++    expect(describeActivity(entry({ changes: { overview: ["a", "b"], image_url: [null, "x.png"] } }))).toBe(
++      "Rose Blazer: overview edited, photo changed"
++    );
++  });
++
++  it("falls back to the id when the product is gone", () => {
++    expect(describeActivity(entry({ label: null, changes: { price: [1, 2] } }))).toBe("product #7: price 1 → 2");
++  });
++
++  it("describes order status and payment changes", () => {
++    const order = (changes: ActivityEntry["changes"]) => entry({ tableName: "orders", label: "ORD-1", changes });
++    expect(describeActivity(order({ payment_status: ["unpaid", "paid"] }))).toBe("Order ORD-1: marked paid");
++    expect(describeActivity(order({ status: ["pending", "shipped"] }))).toBe("Order ORD-1: pending → shipped");
++    expect(describeActivity(order({ status: ["shipped", "cancelled"], payment_status: ["paid", "refund_due"] }))).toBe(
++      "Order ORD-1: shipped → cancelled, refund due"
++    );
++  });
++});
+diff --git a/lib/activity.ts b/lib/activity.ts
+new file mode 100644
+index 0000000..e6d5f54
+--- /dev/null
++++ b/lib/activity.ts
+@@ -0,0 +1,72 @@
++import type { Json } from "@/types/supabase";
++
++/** One audit_log row, with the product name or order number looked up by the API. */
++export interface ActivityEntry {
++  id: number;
++  tableName: string;
++  rowId: number;
++  action: "insert" | "update" | "delete";
++  changes: Json;
++  createdAt: string;
++  /** Product name or order number, when the row still exists. */
++  label: string | null;
++}
++
++const FIELD_NAMES: Record<string, string> = {
++  name: "name",
++  price: "price",
++  category: "category",
++  subcategory: "subcategory",
++  overview: "overview",
++  styling_tip: "styling tip",
++  image_url: "photo",
++  reorder_level: "low-stock level",
++};
++
++const show = (value: Json | undefined) =>
++  value === null || value === undefined || value === "" ? "none" : typeof value === "string" ? value : JSON.stringify(value);
++
++/** A plain-English line for one admin change, e.g. "Order ORD-1 marked paid". */
++export function describeActivity(entry: ActivityEntry): string {
++  const changes = (entry.changes ?? {}) as Record<string, Json>;
++
++  if (entry.tableName === "products") {
++    const product = entry.label ?? (typeof changes.name === "string" ? changes.name : `product #${entry.rowId}`);
++    if (entry.action === "insert") return `Added product ${product}`;
++    if (entry.action === "delete") return `Deleted product ${product}`;
++    const parts: string[] = [];
++    for (const [field, pair] of Object.entries(changes)) {
++      const [before, after] = Array.isArray(pair) ? pair : [undefined, pair];
++      if (field === "is_active") parts.push(after === false ? "hidden from the store" : "shown in the store again");
++      else if (field === "image_url") parts.push("photo changed");
++      else if (field === "overview" || field === "styling_tip") parts.push(`${FIELD_NAMES[field]} edited`);
++      else if (FIELD_NAMES[field]) parts.push(`${FIELD_NAMES[field]} ${show(before)} → ${show(after)}`);
++    }
++    return parts.length ? `${product}: ${parts.join(", ")}` : `Edited product ${product}`;
++  }
++
++  if (entry.tableName === "orders") {
++    const order = `Order ${entry.label ?? `#${entry.rowId}`}`;
++    const parts: string[] = [];
++    const status = changes.status;
++    if (Array.isArray(status)) parts.push(`${show(status[0])} → ${show(status[1])}`);
++    const payment = changes.payment_status;
++    if (Array.isArray(payment)) {
++      const after = payment[1];
++      parts.push(
++        after === "paid"
++          ? "marked paid"
++          : after === "unpaid"
++            ? "payment undone"
++            : after === "refund_due"
++              ? "refund due"
++              : after === "refunded"
++                ? "marked refunded"
++                : `payment ${show(payment[0])} → ${show(after)}`
++      );
++    }
++    return parts.length ? `${order}: ${parts.join(", ")}` : `${order} changed`;
++  }
++
++  return `${entry.tableName} #${entry.rowId} ${entry.action}`;
++}
+diff --git a/lib/adminRoutes.test.ts b/lib/adminRoutes.test.ts
+index 7d58a5a..dccd960 100644
+--- a/lib/adminRoutes.test.ts
++++ b/lib/adminRoutes.test.ts
+@@ -187 +187 @@ describe("POST /api/admin/restock", () => {
+-        data: { id: 4, name: "Top", category: "tops", subcategory: null, price: 1000, stock: 9, overview: null, styling_tip: null, image_url: null, features: null, product_sizes: [] },
++        data: { id: 4, name: "Top", category: "tops", subcategory: null, price: 1000, stock: 9, overview: null, styling_tip: null, image_url: null, is_active: true, reorder_level: 5, product_sizes: [] },
+diff --git a/lib/auth.ts b/lib/auth.ts
+index f1d8998..c43c8a5 100644
+--- a/lib/auth.ts
++++ b/lib/auth.ts
+@@ -25 +25,3 @@ export async function hashPassword(password: string) {
+-export async function verifyPassword(password: string, stored: string) {
++/** False when there is no stored password (an account created with Google sign-in). */
++export async function verifyPassword(password: string, stored: string | null) {
++  if (!stored) return false;
+diff --git a/lib/cart.test.ts b/lib/cart.test.ts
+index 9294595..4b83eab 100644
+--- a/lib/cart.test.ts
++++ b/lib/cart.test.ts
+@@ -12,0 +13,2 @@ const line = (patch: Partial<CartItem>): CartItem => ({
++  isActive: true,
++  reorderLevel: 5,
+diff --git a/lib/google.test.ts b/lib/google.test.ts
+new file mode 100644
+index 0000000..ceb3873
+--- /dev/null
++++ b/lib/google.test.ts
+@@ -0,0 +1,53 @@
++import { describe, expect, it } from "vitest";
++import { googleAuthUrl, profileToUser, readStateCookie } from "@/lib/google";
++
++describe("googleAuthUrl", () => {
++  it("asks for the basic profile and returns to our callback", () => {
++    const url = new URL(googleAuthUrl("client-1", "https://shop.example/api/auth/google/callback", "abc"));
++    expect(url.origin + url.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
++    expect(url.searchParams.get("client_id")).toBe("client-1");
++    expect(url.searchParams.get("redirect_uri")).toBe("https://shop.example/api/auth/google/callback");
++    expect(url.searchParams.get("scope")).toBe("openid email profile");
++    expect(url.searchParams.get("state")).toBe("abc");
++    expect(url.searchParams.get("response_type")).toBe("code");
++  });
++});
++
++describe("profileToUser", () => {
++  it("uses Google's names and lowercases the email", () => {
++    expect(
++      profileToUser({ sub: "1", email: "Jana@Example.com", email_verified: true, given_name: "Jana", family_name: "Cruz" })
++    ).toEqual({ googleSub: "1", email: "jana@example.com", firstName: "Jana", lastName: "Cruz" });
++  });
++
++  it("splits the full name when the parts are missing", () => {
++    expect(profileToUser({ sub: "1", email: "a@b.c", email_verified: true, name: "Ana Maria Reyes" })).toMatchObject({
++      firstName: "Ana",
++      lastName: "Maria Reyes",
++    });
++    expect(profileToUser({ sub: "1", email: "a@b.c", email_verified: true })).toMatchObject({
++      firstName: "Customer",
++      lastName: "",
++    });
++  });
++
++  it("refuses unverified or incomplete profiles", () => {
++    expect(profileToUser({ sub: "1", email: "a@b.c", email_verified: false })).toBeNull();
++    expect(profileToUser({ sub: "1", email: "a@b.c" })).toBeNull();
++    expect(profileToUser({ email: "a@b.c", email_verified: true })).toBeNull();
++    expect(profileToUser(null)).toBeNull();
++  });
++});
++
++describe("readStateCookie", () => {
++  it("splits state and return path", () => {
++    expect(readStateCookie("s123|/checkout")).toEqual({ state: "s123", next: "/checkout" });
++    expect(readStateCookie("s123|")).toEqual({ state: "s123", next: "/" });
++  });
++
++  it("refuses missing or malformed values", () => {
++    expect(readStateCookie(undefined)).toBeNull();
++    expect(readStateCookie("nostate")).toBeNull();
++    expect(readStateCookie("|/x")).toBeNull();
++  });
++});
+diff --git a/lib/google.ts b/lib/google.ts
+new file mode 100644
+index 0000000..6a6972f
+--- /dev/null
++++ b/lib/google.ts
+@@ -0,0 +1,57 @@
++/** Google sign-in (OAuth 2.0 authorization code flow), without extra packages. */
++
++export const GOOGLE_STATE_COOKIE = "jb_google_state";
++
++export function googleConfig() {
++  const clientId = process.env.GOOGLE_CLIENT_ID;
++  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
++  return clientId && clientSecret ? { clientId, clientSecret } : null;
++}
++
++export const googleRedirectUri = (appUrl: string) => `${appUrl}/api/auth/google/callback`;
++
++/** The Google page that asks the visitor to choose an account. */
++export function googleAuthUrl(clientId: string, redirectUri: string, state: string) {
++  const params = new URLSearchParams({
++    client_id: clientId,
++    redirect_uri: redirectUri,
++    response_type: "code",
++    scope: "openid email profile",
++    state,
++    prompt: "select_account",
++  });
++  return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
++}
++
++/** What we use from Google's userinfo response. */
++export interface GoogleProfile {
++  sub: string;
++  email: string;
++  email_verified?: boolean;
++  given_name?: string;
++  family_name?: string;
++  name?: string;
++}
++
++/**
++ * Checks Google's answer and returns the fields for our users table, or null if it
++ * can't be used (no id, no email, or an email Google hasn't verified).
++ */
++export function profileToUser(profile: Partial<GoogleProfile> | null | undefined) {
++  if (!profile?.sub || !profile.email || profile.email_verified !== true) return null;
++  const [first, ...rest] = (profile.name ?? "").trim().split(/\s+/);
++  return {
++    googleSub: profile.sub,
++    email: profile.email.trim().toLowerCase(),
++    firstName: profile.given_name?.trim() || first || "Customer",
++    lastName: profile.family_name?.trim() || rest.join(" "),
++  };
++}
++
++/** The state cookie holds "<random state>|<path to return to>". */
++export function readStateCookie(value: string | undefined) {
++  if (!value) return null;
++  const at = value.indexOf("|");
++  if (at < 1) return null;
++  return { state: value.slice(0, at), next: value.slice(at + 1) || "/" };
++}
+diff --git a/lib/improvementRoutes.test.ts b/lib/improvementRoutes.test.ts
+new file mode 100644
+index 0000000..aec77ff
+--- /dev/null
++++ b/lib/improvementRoutes.test.ts
+@@ -0,0 +1,220 @@
++// Tests for the API routes changed on December 11 (hide/show, paging, low stock, email errors),
++// with auth and Supabase mocked. They live in lib/ because every file under pages/ becomes a route.
++import type { NextApiRequest, NextApiResponse } from "next";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++
++const mocks = vi.hoisted(() => ({
++  requireAdmin: vi.fn(),
++  rpc: vi.fn(),
++  from: vi.fn(),
++  mailConfigured: vi.fn(),
++  sendMail: vi.fn(),
++}));
++
++vi.mock("@/lib/auth", () => ({
++  requireAdmin: mocks.requireAdmin,
++  isAdminEmail: () => false,
++  createResetToken: () => ({ token: "t", tokenHash: "h" }),
++}));
++vi.mock("@/lib/rateLimit", () => ({
++  checkRateLimits: async () => true,
++  clientIp: () => "1.1.1.1",
++  limits: { forgotEmail: () => ({}), forgotIp: () => ({}) },
++}));
++vi.mock("@/lib/mailer", () => ({
++  mailConfigured: mocks.mailConfigured,
++  sendMail: mocks.sendMail,
++  resetPasswordEmail: () => "<p>reset</p>",
++}));
++vi.mock("@/lib/supabase", () => ({
++  supabase: { rpc: mocks.rpc, from: mocks.from },
++  unwrap: <T>(result: { data: T; error: unknown }) => {
++    if (result.error) throw result.error;
++    return result.data;
++  },
++}));
++
++import forgotRoute from "@/pages/api/auth/forgot-password";
++import statsRoute from "@/pages/api/admin/stats";
++import ordersRoute from "@/pages/api/orders/index";
++import productRoute from "@/pages/api/products/[id]";
++import productsRoute from "@/pages/api/products/index";
++
++type Res = NextApiResponse & { statusCode: number; body: { success: boolean; message?: string; [key: string]: unknown } };
++
++function call(route: (req: NextApiRequest, res: NextApiResponse) => Promise<unknown>, req: Partial<NextApiRequest>) {
++  const state = { statusCode: 200, body: undefined as unknown, headersSent: false };
++  const res = Object.assign(state, {
++    status(code: number) {
++      state.statusCode = code;
++      return res;
++    },
++    json(body: unknown) {
++      state.body = body;
++      state.headersSent = true;
++      return res;
++    },
++    setHeader() {
++      return res;
++    },
++  }) as unknown as Res;
++  return route({ query: {}, body: {}, headers: {}, ...req } as NextApiRequest, res).then(() => res);
++}
++
++/** A Supabase query builder that records its calls and resolves to `result` however it is chained. */
++function query(result: { data: unknown; error: unknown; count?: number }) {
++  const q: Record<string, ReturnType<typeof vi.fn> | unknown> = {};
++  for (const m of ["select", "eq", "in", "order", "range", "limit", "update", "single", "maybeSingle"]) {
++    q[m] = vi.fn(() => q);
++  }
++  q.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => Promise.resolve(result).then(resolve, reject);
++  return q as Record<string, ReturnType<typeof vi.fn>>;
++}
++
++const productRow = {
++  id: 4,
++  name: "Rose Blazer",
++  category: "tops",
++  subcategory: null,
++  price: 1890,
++  stock: 3,
++  overview: null,
++  styling_tip: null,
++  image_url: null,
++  is_active: false,
++  reorder_level: 5,
++  created_at: "",
++  updated_at: "",
++  product_sizes: [],
++};
++
++const signedOut = (_req: unknown, res: NextApiResponse) => {
++  res.status(401).json({ success: false, message: "Please sign in." });
++  return null;
++};
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  vi.spyOn(console, "error").mockImplementation(() => {});
++  mocks.requireAdmin.mockImplementation(() => ({ id: 1, isAdmin: true }));
++  mocks.mailConfigured.mockReturnValue(true);
++});
++
++describe("GET /api/products", () => {
++  it("shows the store only active products, without asking for admin", async () => {
++    const q = query({ data: [], error: null });
++    mocks.from.mockReturnValue(q);
++    const res = await call(productsRoute, { method: "GET" });
++    expect(res.statusCode).toBe(200);
++    expect(q.eq).toHaveBeenCalledWith("is_active", true);
++    expect(mocks.requireAdmin).not.toHaveBeenCalled();
++  });
++
++  it("lists hidden products too with ?all=1, for the admin only", async () => {
++    const q = query({ data: [productRow], error: null });
++    mocks.from.mockReturnValue(q);
++    const res = await call(productsRoute, { method: "GET", query: { all: "1" } });
++    expect(res.statusCode).toBe(200);
++    expect(q.eq).not.toHaveBeenCalledWith("is_active", true);
++    expect((res.body.products as { isActive: boolean }[])[0].isActive).toBe(false);
++
++    mocks.requireAdmin.mockImplementation(signedOut);
++    expect((await call(productsRoute, { method: "GET", query: { all: "1" } })).statusCode).toBe(401);
++  });
++});
++
++describe("PATCH /api/products/[id]", () => {
++  it("is admin only", async () => {
++    mocks.requireAdmin.mockImplementation(signedOut);
++    const res = await call(productRoute, { method: "PATCH", query: { id: "4" }, body: { isActive: false } });
++    expect(res.statusCode).toBe(401);
++    expect(mocks.from).not.toHaveBeenCalled();
++  });
++
++  it("refuses a bad id or body with 400", async () => {
++    expect((await call(productRoute, { method: "PATCH", query: { id: "x" }, body: { isActive: false } })).statusCode).toBe(400);
++    expect((await call(productRoute, { method: "PATCH", query: { id: "4" }, body: { isActive: "no" } })).statusCode).toBe(400);
++  });
++
++  it("hides a product and returns it", async () => {
++    const update = query({ data: [{ id: 4 }], error: null });
++    const read = query({ data: productRow, error: null });
++    mocks.from.mockReturnValueOnce(update).mockReturnValueOnce(read);
++    const res = await call(productRoute, { method: "PATCH", query: { id: "4" }, body: { isActive: false } });
++    expect(res.statusCode).toBe(200);
++    expect(update.update).toHaveBeenCalledWith({ is_active: false });
++    expect((res.body.product as { isActive: boolean }).isActive).toBe(false);
++  });
++
++  it("answers 404 for an unknown product", async () => {
++    mocks.from.mockReturnValue(query({ data: [], error: null }));
++    expect((await call(productRoute, { method: "PATCH", query: { id: "99" }, body: { isActive: true } })).statusCode).toBe(404);
++  });
++
++  it("no longer deletes products", async () => {
++    expect((await call(productRoute, { method: "DELETE", query: { id: "4" } })).statusCode).toBe(405);
++  });
++});
++
++describe("GET /api/orders", () => {
++  it("returns one page and the total when ?page= is given", async () => {
++    const q = query({ data: [], error: null, count: 45 });
++    mocks.from.mockReturnValue(q);
++    const res = await call(ordersRoute, { method: "GET", query: { page: "2", pageSize: "20" } });
++    expect(q.range).toHaveBeenCalledWith(20, 39);
++    expect(res.body).toMatchObject({ success: true, total: 45, page: 2, pageSize: 20 });
++  });
++
++  it("returns every order without ?page=", async () => {
++    const q = query({ data: [], error: null, count: 0 });
++    mocks.from.mockReturnValue(q);
++    await call(ordersRoute, { method: "GET" });
++    expect(q.range).not.toHaveBeenCalled();
++  });
++});
++
++describe("GET /api/admin/stats", () => {
++  it("includes the low-stock list", async () => {
++    const stats = query({ data: { total_products: 17, total_orders: 17, total_earnings: 36130 }, error: null });
++    mocks.rpc.mockImplementation((name: string) =>
++      name === "admin_stats"
++        ? stats
++        : Promise.resolve({
++            data: [{ product_id: 4, name: "Rose Blazer", size: "Small", stock: 1, reorder_level: 5 }],
++            error: null,
++          })
++    );
++    const res = await call(statsRoute, { method: "GET" });
++    expect(res.body).toMatchObject({
++      totalOrders: 17,
++      totalEarnings: 36130,
++      lowStock: [{ productId: 4, name: "Rose Blazer", size: "Small", stock: 1, reorderLevel: 5 }],
++    });
++  });
++});
++
++describe("POST /api/auth/forgot-password", () => {
++  it("says email is down, for every address, when Gmail isn't set up", async () => {
++    mocks.mailConfigured.mockReturnValue(false);
++    const res = await call(forgotRoute, { method: "POST", body: { email: "anyone@example.com" } });
++    expect(res.statusCode).toBe(503);
++    expect(res.body.message).toMatch(/couldn't send the reset email/);
++    expect(mocks.from).not.toHaveBeenCalled();
++  });
++
++  it("logs a failed send and says so instead of a generic error", async () => {
++    mocks.from.mockReturnValue(query({ data: { id: 3, email: "c@example.com" }, error: null }));
++    mocks.sendMail.mockRejectedValue(new Error("Invalid login: 535 Username and Password not accepted"));
++    const res = await call(forgotRoute, { method: "POST", body: { email: "c@example.com" } });
++    expect(res.statusCode).toBe(503);
++    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("user 3"), expect.any(Error));
++  });
++
++  it("still answers the same way when the email is sent", async () => {
++    mocks.from.mockReturnValue(query({ data: { id: 3, email: "c@example.com" }, error: null }));
++    mocks.sendMail.mockResolvedValue({});
++    const res = await call(forgotRoute, { method: "POST", body: { email: "c@example.com" } });
++    expect(res.statusCode).toBe(200);
++    expect(res.body.message).toBe("If that email is registered, a reset link has been sent.");
++  });
++});
+diff --git a/lib/mailer.ts b/lib/mailer.ts
+index 92075f5..12427a9 100644
+--- a/lib/mailer.ts
++++ b/lib/mailer.ts
+@@ -5,0 +6,3 @@ let transporter: nodemailer.Transporter | null = null;
++/** False when GMAIL_USER or GMAIL_PASS is missing, so no email can be sent. */
++export const mailConfigured = () => Boolean(process.env.GMAIL_USER && process.env.GMAIL_PASS);
++
+@@ -7 +10 @@ function getTransporter() {
+-  if (!process.env.GMAIL_USER || !process.env.GMAIL_PASS) {
++  if (!mailConfigured()) {
+diff --git a/lib/paging.test.ts b/lib/paging.test.ts
+new file mode 100644
+index 0000000..0095b48
+--- /dev/null
++++ b/lib/paging.test.ts
+@@ -0,0 +1,26 @@
++import { describe, expect, it } from "vitest";
++import { pageCount, parsePage } from "@/lib/paging";
++
++describe("parsePage", () => {
++  it("defaults to the first page of 20", () => {
++    expect(parsePage({})).toEqual({ page: 1, pageSize: 20, from: 0, to: 19 });
++  });
++
++  it("reads page and size", () => {
++    expect(parsePage({ page: "3", pageSize: "10" })).toEqual({ page: 3, pageSize: 10, from: 20, to: 29 });
++  });
++
++  it("ignores bad values and caps the size at 100", () => {
++    expect(parsePage({ page: "0", pageSize: "-5" })).toEqual({ page: 1, pageSize: 20, from: 0, to: 19 });
++    expect(parsePage({ page: "2.5", pageSize: "abc" })).toEqual({ page: 1, pageSize: 20, from: 0, to: 19 });
++    expect(parsePage({ page: "1", pageSize: "500" }).pageSize).toBe(100);
++  });
++});
++
++describe("pageCount", () => {
++  it("rounds up and never goes below 1", () => {
++    expect(pageCount(0, 20)).toBe(1);
++    expect(pageCount(20, 20)).toBe(1);
++    expect(pageCount(21, 20)).toBe(2);
++  });
++});
+diff --git a/lib/paging.ts b/lib/paging.ts
+new file mode 100644
+index 0000000..e90f35b
+--- /dev/null
++++ b/lib/paging.ts
+@@ -0,0 +1,18 @@
++export const DEFAULT_PAGE_SIZE = 20;
++const MAX_PAGE_SIZE = 100;
++
++/**
++ * Reads ?page= (1-based) and ?pageSize= from a query. Bad or missing values fall back
++ * to page 1 and the default size. from/to are the 0-based inclusive range for .range().
++ */
++export function parsePage(query: { page?: unknown; pageSize?: unknown }) {
++  const whole = (v: unknown) => (typeof v === "string" && /^\d+$/.test(v) ? Number(v) : NaN);
++  const page = whole(query.page) >= 1 ? whole(query.page) : 1;
++  const size = whole(query.pageSize);
++  const pageSize = size >= 1 ? Math.min(size, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
++  const from = (page - 1) * pageSize;
++  return { page, pageSize, from, to: from + pageSize - 1 };
++}
++
++/** Number of pages for a total; at least 1, so an empty list still shows "Page 1 of 1". */
++export const pageCount = (total: number, pageSize: number) => Math.max(1, Math.ceil(total / pageSize));
+diff --git a/lib/productInput.test.ts b/lib/productInput.test.ts
+index 4cf2106..c6719c1 100644
+--- a/lib/productInput.test.ts
++++ b/lib/productInput.test.ts
+@@ -57,2 +56,0 @@ describe("parseProductInput", () => {
+-    // Kept for app versions that still read size prices from features.
+-    expect(result.data.features).toEqual({ Large: 1690 });
+@@ -68 +66,11 @@ describe("parseProductInput", () => {
+-      expect(result.data.features).toBeNull();
++    }
++  });
++
++  it("reads the low-stock level, defaulting to 5", () => {
++    for (const [value, expected] of [[undefined, 5], ["", 5], ["0", 0], [8, 8]] as const) {
++      const result = parseProductInput({ ...base, reorderLevel: value });
++      if (typeof result === "string") throw new Error(result);
++      expect(result.data.reorder_level).toBe(expected);
++    }
++    for (const bad of ["-1", "2.5", "abc"]) {
++      expect(parseProductInput({ ...base, reorderLevel: bad })).toBe("Low-stock level must be a whole number of 0 or more.");
+diff --git a/lib/productInput.ts b/lib/productInput.ts
+index 502433f..029ff32 100644
+--- a/lib/productInput.ts
++++ b/lib/productInput.ts
+@@ -45,3 +45,3 @@ export function parseProductInput(body: unknown): ProductInput | string {
+-  // Still written for app versions that read size prices from features; the app now uses product_sizes.
+-  const priced = sizes.filter((s) => s.price !== null);
+-  const features = priced.length ? Object.fromEntries(priced.map((s) => [s.size, s.price])) : null;
++  // Empty means the default of 5 (the same "under 5" rule as the low-stock report).
++  const reorderLevel = b.reorderLevel == null || b.reorderLevel === "" ? 5 : Number(b.reorderLevel);
++  if (!Number.isInteger(reorderLevel) || reorderLevel < 0) return "Low-stock level must be a whole number of 0 or more.";
+@@ -67 +67 @@ export function parseProductInput(body: unknown): ProductInput | string {
+-      features,
++      reorder_level: reorderLevel,
+diff --git a/lib/products.test.ts b/lib/products.test.ts
+index 7081309..abfd437 100644
+--- a/lib/products.test.ts
++++ b/lib/products.test.ts
+@@ -100 +100,2 @@ describe("serializeProduct", () => {
+-    features: null,
++    is_active: true,
++    reorder_level: 5,
+diff --git a/lib/products.ts b/lib/products.ts
+index 3eeaac5..999a749 100644
+--- a/lib/products.ts
++++ b/lib/products.ts
+@@ -135,0 +136,2 @@ export function serializeProduct(row: ProductRow): Product {
++    isActive: row.is_active,
++    reorderLevel: row.reorder_level,
+diff --git a/lib/rateLimit.ts b/lib/rateLimit.ts
+index 4ce8e3a..7099c6e 100644
+--- a/lib/rateLimit.ts
++++ b/lib/rateLimit.ts
+@@ -16 +16 @@ export const limits = {
+-  loginEmail: (email: string): Limit => ({ key: `login:email:${email}`, limit: 5, windowSeconds: 15 * MINUTE }),
++  loginEmail: (email: string): Limit => ({ key: `login:email:${email}`, limit: 5, windowSeconds: MINUTE }),
+diff --git a/pages/admin/activity.tsx b/pages/admin/activity.tsx
+new file mode 100644
+index 0000000..30191cf
+--- /dev/null
++++ b/pages/admin/activity.tsx
+@@ -0,0 +1,50 @@
++import { useEffect, useState } from "react";
++import AdminLayout from "@/components/AdminLayout";
++import { useAuth } from "@/context/AuthContext";
++import { describeActivity, type ActivityEntry } from "@/lib/activity";
++import { api } from "@/lib/fetcher";
++
++const when = (iso: string) =>
++  new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
++
++/** History of admin changes to products and orders (the audit_log table). */
++export default function AdminActivity() {
++  const { currentUser } = useAuth();
++  const [entries, setEntries] = useState<ActivityEntry[] | null>(null);
++  const [failed, setFailed] = useState(false);
++
++  useEffect(() => {
++    if (!currentUser?.isAdmin) return;
++    api<{ entries: ActivityEntry[] }>("/api/admin/activity").then((data) => {
++      if (data.success) setEntries(data.entries);
++      else {
++        console.error("Error fetching activity:", data.message);
++        setFailed(true);
++      }
++    });
++  }, [currentUser]);
++
++  return (
++    <AdminLayout title="Activity">
++      <p className="mb-6 text-muted">The latest 100 changes to products, order status and payments.</p>
++      {failed ? (
++        <p role="alert" className="text-accent">We couldn&apos;t load the activity. Please refresh the page.</p>
++      ) : !entries ? (
++        <p className="text-muted italic">Loading activity...</p>
++      ) : entries.length === 0 ? (
++        <p className="text-muted italic">No changes yet.</p>
++      ) : (
++        <ol className="card divide-y divide-line">
++          {entries.map((entry) => (
++            <li key={entry.id} className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
++              <span>{describeActivity(entry)}</span>
++              <time dateTime={entry.createdAt} className="shrink-0 text-sm text-muted">
++                {when(entry.createdAt)}
++              </time>
++            </li>
++          ))}
++        </ol>
++      )}
++    </AdminLayout>
++  );
++}
+diff --git a/pages/admin/orders.tsx b/pages/admin/orders.tsx
+index 805b70a..1e82212 100644
+--- a/pages/admin/orders.tsx
++++ b/pages/admin/orders.tsx
+@@ -6,0 +7 @@ import { api } from "@/lib/fetcher";
++import { DEFAULT_PAGE_SIZE, pageCount } from "@/lib/paging";
+@@ -51,0 +53,2 @@ export default function AdminOrders() {
++  const [page, setPage] = useState(1);
++  const [total, setTotal] = useState(0);
+@@ -55,3 +58,6 @@ export default function AdminOrders() {
+-    api<{ orders: OrderDTO[] }>("/api/orders").then((data) => {
+-      if (data.success) setOrders(data.orders);
+-      else {
++    setOrders(null);
++    api<{ orders: OrderDTO[]; total: number }>(`/api/orders?page=${page}&pageSize=${DEFAULT_PAGE_SIZE}`).then((data) => {
++      if (data.success) {
++        setOrders(data.orders);
++        setTotal(data.total);
++      } else {
+@@ -62 +68,2 @@ export default function AdminOrders() {
+-  }, [currentUser]);
++  }, [currentUser, page]);
++  const pages = pageCount(total, DEFAULT_PAGE_SIZE);
+@@ -235,0 +243,14 @@ export default function AdminOrders() {
++      {pages > 1 && (
++        <nav aria-label="Order pages" className="mt-4 flex items-center justify-end gap-3 text-sm">
++          <button className={smallButton} onClick={() => setPage(page - 1)} disabled={page === 1 || !orders}>
++            Previous
++          </button>
++          <span className="text-muted">
++            Page {page} of {pages} · {total} orders
++          </span>
++          <button className={smallButton} onClick={() => setPage(page + 1)} disabled={page >= pages || !orders}>
++            Next
++          </button>
++        </nav>
++      )}
++
+diff --git a/pages/admin/products.tsx b/pages/admin/products.tsx
+index fb00d12..fcb6f92 100644
+--- a/pages/admin/products.tsx
++++ b/pages/admin/products.tsx
+@@ -1,3 +1,2 @@
+-import { useEffect, useRef, useState } from "react";
+-import { flushSync } from "react-dom";
+-import { AiOutlineClose, AiOutlineEdit, AiOutlinePlus } from "react-icons/ai";
++import { useEffect, useState } from "react";
++import { AiOutlineClose, AiOutlineEdit, AiOutlineEye, AiOutlineEyeInvisible, AiOutlinePlus } from "react-icons/ai";
+@@ -23,0 +23,2 @@ interface FormState {
++  /** Low-stock level; empty means the default of 5 */
++  reorderLevel: string;
+@@ -37,0 +39 @@ const emptyForm: FormState = {
++  reorderLevel: "5",
+@@ -51,0 +54 @@ const toForm = (p: Product): FormState => ({
++  reorderLevel: String(p.reorderLevel),
+@@ -63,0 +67,2 @@ const readAsDataUrl = (file: File) =>
++const PAGE_SIZE = 20;
++
+@@ -75 +80 @@ export default function AdminProducts() {
+-  /** Shown on the page after a save or delete. */
++  /** Shown on the page after a save, restock, hide or show. */
+@@ -80,0 +86 @@ export default function AdminProducts() {
++  const [page, setPage] = useState(0);
+@@ -84 +90,2 @@ export default function AdminProducts() {
+-    const data = await api<{ products: Product[] }>("/api/products");
++    // all=1: hidden products are listed too, so they can be shown again.
++    const data = await api<{ products: Product[] }>("/api/products?all=1");
+@@ -135,0 +143 @@ export default function AdminProducts() {
++        reorderLevel: form.reorderLevel,
+@@ -151,3 +159,3 @@ export default function AdminProducts() {
+-  // Asked for in the product window first (ProductModal), so no confirm() here.
+-  const remove = async (id: number) => {
+-    setFormError("");
++  // Hidden products leave the store but keep their order and stock history. Showing one again undoes it.
++  const setActive = async (product: Product, isActive: boolean) => {
++    setNotice("");
+@@ -155 +163 @@ export default function AdminProducts() {
+-    const data = await api(`/api/products/${id}`, { method: "DELETE" });
++    const data = await api<{ product: Product }>(`/api/products/${product.id}`, { method: "PATCH", body: { isActive } });
+@@ -158,3 +166,2 @@ export default function AdminProducts() {
+-      setNotice("Product deleted.");
+-      setProducts((prev) => prev && prev.filter((p) => p.id !== id));
+-      setForm(null);
++      setProducts((prev) => prev && prev.map((p) => (p.id === product.id ? data.product : p)));
++      setNotice(isActive ? `${product.name} is back in the store.` : `${product.name} is hidden from the store.`);
+@@ -162 +169 @@ export default function AdminProducts() {
+-      setFormError(`Delete failed: ${data.message}`);
++      setNotice(`${isActive ? "Show" : "Hide"} failed: ${data.message}`);
+@@ -172,0 +180,3 @@ export default function AdminProducts() {
++  const pageCount = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
++  const currentPage = Math.min(page, pageCount - 1);
++  const pageProducts = filteredProducts.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+@@ -198 +208,4 @@ export default function AdminProducts() {
+-          onChange={(e) => setSearchTerm(e.target.value)}
++          onChange={(e) => {
++            setSearchTerm(e.target.value);
++            setPage(0);
++          }}
+@@ -232,2 +245,2 @@ export default function AdminProducts() {
+-              filteredProducts.map((product) => (
+-                <tr key={product.id} className="hover:bg-surface-2">
++              pageProducts.map((product) => (
++                <tr key={product.id} className={`hover:bg-surface-2 ${product.isActive ? "" : "text-muted"}`}>
+@@ -235 +248,6 @@ export default function AdminProducts() {
+-                  <td className="px-4 py-3">{product.name}</td>
++                  <td className="px-4 py-3">
++                    {product.name}
++                    {!product.isActive && (
++                      <span className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-xs whitespace-nowrap">Hidden</span>
++                    )}
++                  </td>
+@@ -241 +259,3 @@ export default function AdminProducts() {
+-                  <td className="px-4 py-3">{product.stock}</td>
++                  <td className={`px-4 py-3 ${product.isActive && product.stock < product.reorderLevel ? "font-semibold text-accent" : ""}`}>
++                    {product.stock}
++                  </td>
+@@ -252,2 +272,2 @@ export default function AdminProducts() {
+-                        title="Edit / Delete Product"
+-                        aria-label={`Edit or delete ${product.name}`}
++                        title="Edit product"
++                        aria-label={`Edit ${product.name}`}
+@@ -267,0 +288,9 @@ export default function AdminProducts() {
++                      <button
++                        className={iconButton}
++                        onClick={() => setActive(product, !product.isActive)}
++                        disabled={saving}
++                        title={product.isActive ? "Hide from the store" : "Show in the store"}
++                        aria-label={product.isActive ? `Hide ${product.name} from the store` : `Show ${product.name} in the store`}
++                      >
++                        {product.isActive ? <AiOutlineEyeInvisible size={18} /> : <AiOutlineEye size={18} />}
++                      </button>
+@@ -276,0 +306,14 @@ export default function AdminProducts() {
++      {pageCount > 1 && (
++        <nav aria-label="Product pages" className="mt-4 flex items-center justify-end gap-3 text-sm">
++          <button className="btn-outline !px-3 !py-2" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 0}>
++            Previous
++          </button>
++          <span className="text-muted">
++            Page {currentPage + 1} of {pageCount}
++          </span>
++          <button className="btn-outline !px-3 !py-2" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= pageCount - 1}>
++            Next
++          </button>
++        </nav>
++      )}
++
+@@ -286 +328,0 @@ export default function AdminProducts() {
+-          onDelete={form.id !== undefined ? () => remove(form.id!) : undefined}
+@@ -314 +355,0 @@ interface ModalProps {
+-  onDelete?: () => void;
+@@ -317 +358 @@ interface ModalProps {
+-function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave, onDelete }: ModalProps) {
++function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave }: ModalProps) {
+@@ -320,8 +361 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
+-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+-  const deleteRef = useRef<HTMLButtonElement>(null);
+-
+-  // "Keep it" disappears when the question closes: put focus back on Delete instead of losing it.
+-  const keepProduct = () => {
+-    flushSync(() => setConfirmingDelete(false));
+-    deleteRef.current?.focus();
+-  };
++  const isEdit = form.id !== undefined;
+@@ -344,5 +378,2 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
+-    // Escape closes the category list or the delete question if one is open; otherwise it discards the form, like Cancel.
+-    <Dialog
+-      label={onDelete ? "Edit product" : "Add product"}
+-      onClose={() => (categoryOpen ? setCategoryOpen(false) : confirmingDelete ? keepProduct() : onCancel())}
+-    >
++    // Escape closes the category list if it is open; otherwise it discards the form, like Cancel.
++    <Dialog label={isEdit ? "Edit product" : "Add product"} onClose={() => (categoryOpen ? setCategoryOpen(false) : onCancel())}>
+@@ -362 +393 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
+-          <h2 className="mb-1 pr-8 font-display text-3xl font-medium">{onDelete ? "Edit / Delete Product" : "Add Product"}</h2>
++          <h2 className="mb-1 pr-8 font-display text-3xl font-medium">{isEdit ? "Edit Product" : "Add Product"}</h2>
+@@ -494,0 +526,8 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
++          <Field
++            label="Low-stock alert below (units)"
++            type="number"
++            min="0"
++            step="1"
++            value={form.reorderLevel}
++            onChange={(e) => onChange({ reorderLevel: e.target.value })}
++          />
+@@ -502,40 +541,8 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
+-          {confirmingDelete && onDelete ? (
+-            <div className="mt-2 flex flex-col gap-3">
+-              <p className="font-semibold">Delete this product? This can&apos;t be undone.</p>
+-              <div className="flex flex-wrap justify-between gap-2">
+-                <button className="btn-outline" onClick={keepProduct} disabled={saving} autoFocus>
+-                  Keep it
+-                </button>
+-                <button className="btn-outline !border-accent !text-accent" onClick={onDelete} disabled={saving}>
+-                  {saving ? "Deleting..." : "Yes, delete"}
+-                </button>
+-              </div>
+-            </div>
+-          ) : (
+-            <div className="mt-2 flex flex-wrap justify-between gap-2">
+-              <button
+-                className="btn-outline"
+-                onClick={onCancel}
+-                disabled={saving}
+-              >
+-                Cancel
+-              </button>
+-              {onDelete && (
+-                <button
+-                  ref={deleteRef}
+-                  className="btn-outline !border-accent !text-accent"
+-                  onClick={() => setConfirmingDelete(true)}
+-                  disabled={saving}
+-                >
+-                  Delete
+-                </button>
+-              )}
+-              <button
+-                className="btn"
+-                onClick={onSave}
+-                disabled={saving}
+-              >
+-                {saving ? "Saving..." : onDelete ? "Save" : "Add"}
+-              </button>
+-            </div>
+-          )}
++          <div className="mt-2 flex flex-wrap justify-between gap-2">
++            <button className="btn-outline" onClick={onCancel} disabled={saving}>
++              Cancel
++            </button>
++            <button className="btn" onClick={onSave} disabled={saving}>
++              {saving ? "Saving..." : isEdit ? "Save" : "Add"}
++            </button>
++          </div>
+diff --git a/pages/admindashboard.tsx b/pages/admindashboard.tsx
+index ddeb706..af2bbad 100644
+--- a/pages/admindashboard.tsx
++++ b/pages/admindashboard.tsx
+@@ -1,0 +2 @@ import { useEffect, useState } from "react";
++import Link from "next/link";
+@@ -5,0 +7,8 @@ import { api } from "@/lib/fetcher";
++interface LowStockItem {
++  productId: number;
++  name: string;
++  size: string | null;
++  stock: number;
++  reorderLevel: number;
++}
++
+@@ -9,0 +19,2 @@ interface Stats {
++  /** Active products and sizes below their low-stock level, lowest first. */
++  lowStock: LowStockItem[];
+@@ -50,0 +62,31 @@ export default function AdminDashboard() {
++
++      {stats && (
++        <section aria-labelledby="low-stock-heading" className="card p-6 md:p-8">
++          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
++            <h2 id="low-stock-heading" className="font-display text-2xl font-medium">
++              Low stock
++            </h2>
++            <Link href="/admin/products" className="text-sm text-muted underline-offset-4 hover:text-gold hover:underline">
++              Restock in Products
++            </Link>
++          </div>
++          {stats.lowStock.length === 0 ? (
++            <p className="text-muted">Nothing is below its low-stock level.</p>
++          ) : (
++            <ul className="divide-y divide-line">
++              {stats.lowStock.map((item) => (
++                <li key={`${item.productId}-${item.size ?? ""}`} className="flex flex-wrap items-baseline justify-between gap-2 py-3">
++                  <span>
++                    {item.name}
++                    {item.size && <span className="text-muted"> · {item.size}</span>}
++                  </span>
++                  <span className={item.stock === 0 ? "font-semibold text-accent" : "text-ink"}>
++                    {item.stock === 0 ? "Sold out" : `${item.stock} left`}
++                    <span className="text-muted"> (alert below {item.reorderLevel})</span>
++                  </span>
++                </li>
++              ))}
++            </ul>
++          )}
++        </section>
++      )}
+diff --git a/pages/api/admin/activity.ts b/pages/api/admin/activity.ts
+new file mode 100644
+index 0000000..dabefe6
+--- /dev/null
++++ b/pages/api/admin/activity.ts
+@@ -0,0 +1,41 @@
++import { apiHandler } from "@/lib/api";
++import { requireAdmin } from "@/lib/auth";
++import type { ActivityEntry } from "@/lib/activity";
++import { supabase, unwrap } from "@/lib/supabase";
++
++const LIMIT = 100;
++
++/** The latest admin changes from audit_log, newest first, with product names and order numbers. */
++export default apiHandler({
++  async GET(req, res) {
++    if (!(await requireAdmin(req, res))) return;
++
++    const rows = unwrap(
++      await supabase.from("audit_log").select("*").order("created_at", { ascending: false }).limit(LIMIT)
++    );
++    const ids = (table: string) => [...new Set(rows.filter((r) => r.table_name === table).map((r) => r.row_id))];
++    const productIds = ids("products");
++    const orderIds = ids("orders");
++    const products = productIds.length
++      ? unwrap(await supabase.from("products").select("id, name").in("id", productIds))
++      : [];
++    const orders = orderIds.length
++      ? unwrap(await supabase.from("orders").select("id, order_number").in("id", orderIds))
++      : [];
++    const names = new Map<string, string>([
++      ...products.map((p) => [`products:${p.id}`, p.name] as [string, string]),
++      ...orders.map((o) => [`orders:${o.id}`, o.order_number] as [string, string]),
++    ]);
++
++    const entries: ActivityEntry[] = rows.map((r) => ({
++      id: r.id,
++      tableName: r.table_name,
++      rowId: r.row_id,
++      action: r.action,
++      changes: r.changes,
++      createdAt: r.created_at,
++      label: names.get(`${r.table_name}:${r.row_id}`) ?? null,
++    }));
++    return res.status(200).json({ success: true, entries });
++  },
++});
+diff --git a/pages/api/admin/stats.ts b/pages/api/admin/stats.ts
+index 2525b90..ce11c3c 100644
+--- a/pages/api/admin/stats.ts
++++ b/pages/api/admin/stats.ts
+@@ -9,0 +10 @@ export default apiHandler({
++    const lowStock = unwrap(await supabase.rpc("admin_low_stock"));
+@@ -15,0 +17,7 @@ export default apiHandler({
++      lowStock: lowStock.map((r) => ({
++        productId: r.product_id,
++        name: r.name,
++        size: r.size,
++        stock: r.stock,
++        reorderLevel: r.reorder_level,
++      })),
+diff --git a/pages/api/auth/forgot-password.ts b/pages/api/auth/forgot-password.ts
+index 32982f5..cb6b53a 100644
+--- a/pages/api/auth/forgot-password.ts
++++ b/pages/api/auth/forgot-password.ts
+@@ -3 +3 @@ import { createResetToken, isAdminEmail } from "@/lib/auth";
+-import { resetPasswordEmail, sendMail } from "@/lib/mailer";
++import { mailConfigured, resetPasswordEmail, sendMail } from "@/lib/mailer";
+@@ -7,0 +8 @@ const RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
++const MAIL_DOWN = "We couldn't send the reset email right now. Please try again later or message the shop.";
+@@ -14,0 +16,5 @@ export default apiHandler({
++    // Checked before looking up the account, so the answer is the same for every email.
++    if (!mailConfigured()) {
++      console.error("Password reset email not sent: GMAIL_USER and GMAIL_PASS are not set on the server.");
++      return res.status(503).json({ success: false, message: MAIL_DOWN });
++    }
+@@ -32 +38,7 @@ export default apiHandler({
+-      await sendMail(user.email, "Reset your Jana's Boutique password", resetPasswordEmail(link));
++      try {
++        await sendMail(user.email, "Reset your Jana's Boutique password", resetPasswordEmail(link));
++      } catch (err) {
++        // The real reason (wrong app password, Gmail limits...) goes to the server log, not to the visitor.
++        console.error(`Password reset email to user ${user.id} failed:`, err);
++        return res.status(503).json({ success: false, message: MAIL_DOWN });
++      }
+diff --git a/pages/api/auth/google/callback.ts b/pages/api/auth/google/callback.ts
+new file mode 100644
+index 0000000..9fc19da
+--- /dev/null
++++ b/pages/api/auth/google/callback.ts
+@@ -0,0 +1,95 @@
++import crypto from "node:crypto";
++import type { NextApiResponse } from "next";
++import { apiHandler, appUrl, str } from "@/lib/api";
++import { isAdminEmail, setSessionCookie } from "@/lib/auth";
++import { GOOGLE_STATE_COOKIE, googleConfig, googleRedirectUri, profileToUser, readStateCookie } from "@/lib/google";
++import { safeNext } from "@/lib/nextPath";
++import { supabase, unwrap } from "@/lib/supabase";
++import type { Row } from "@/types/supabase";
++
++const fail = (res: NextApiResponse, reason: string) => res.redirect(302, `/auth?form=login&error=${reason}`);
++
++/** Adds a header that clears the state cookie, keeping any cookie already set (the session). */
++function clearStateCookie(res: NextApiResponse) {
++  const existing = res.getHeader("Set-Cookie");
++  const cookies = Array.isArray(existing) ? existing : existing ? [String(existing)] : [];
++  res.setHeader("Set-Cookie", [...cookies, `${GOOGLE_STATE_COOKIE}=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0`]);
++}
++
++/** Google sends the visitor back here with a one-time code. */
++export default apiHandler({
++  async GET(req, res) {
++    const config = googleConfig();
++    if (!config) return fail(res, "google_unavailable");
++
++    const saved = readStateCookie(req.cookies[GOOGLE_STATE_COOKIE]);
++    const state = str(req.query.state);
++    const code = str(req.query.code);
++    clearStateCookie(res);
++    // The state must match the one we set, so another site can't start a sign-in for this browser.
++    if (
++      !saved ||
++      !code ||
++      state.length !== saved.state.length ||
++      !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(saved.state))
++    ) {
++      return fail(res, "google_failed");
++    }
++
++    // Swap the code for an access token, then ask Google who signed in.
++    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
++      method: "POST",
++      headers: { "Content-Type": "application/x-www-form-urlencoded" },
++      body: new URLSearchParams({
++        code,
++        client_id: config.clientId,
++        client_secret: config.clientSecret,
++        redirect_uri: googleRedirectUri(appUrl(req)),
++        grant_type: "authorization_code",
++      }),
++    });
++    if (!tokenResponse.ok) {
++      console.error("Google token exchange failed:", tokenResponse.status, await tokenResponse.text());
++      return fail(res, "google_failed");
++    }
++    const { access_token: accessToken } = (await tokenResponse.json()) as { access_token?: string };
++    const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
++      headers: { Authorization: `Bearer ${accessToken}` },
++    });
++    const profile = profileToUser(profileResponse.ok ? await profileResponse.json() : null);
++    if (!profile) return fail(res, "google_failed");
++    // The admin signs in only with ADMIN_EMAIL / ADMIN_PASSWORD.
++    if (isAdminEmail(profile.email)) return fail(res, "google_admin");
++
++    // Same Google account as before, else the account with this (Google-verified) email, else a new one.
++    const known = unwrap(await supabase.from("users").select("*").eq("google_sub", profile.googleSub).maybeSingle());
++    const byEmail = known
++      ? null
++      : unwrap(await supabase.from("users").select("*").eq("email", profile.email).maybeSingle());
++    const user: Row<"users"> | null =
++      known ??
++      (byEmail
++        ? unwrap(
++            await supabase.from("users").update({ google_sub: profile.googleSub }).eq("id", byEmail.id).select().single()
++          )
++        : unwrap(
++            await supabase
++              .from("users")
++              .insert({
++                email: profile.email,
++                first_name: profile.firstName,
++                last_name: profile.lastName,
++                password_hash: null,
++                google_sub: profile.googleSub,
++              })
++              .select()
++              .single()
++          ));
++    if (!user) return fail(res, "google_failed");
++    if (user.is_admin) return fail(res, "google_admin");
++
++    setSessionCookie(res, user);
++    clearStateCookie(res);
++    return res.redirect(302, safeNext(saved.next) ?? "/");
++  },
++});
+diff --git a/pages/api/auth/google/index.ts b/pages/api/auth/google/index.ts
+new file mode 100644
+index 0000000..88b07ad
+--- /dev/null
++++ b/pages/api/auth/google/index.ts
+@@ -0,0 +1,25 @@
++import crypto from "node:crypto";
++import { apiHandler, appUrl } from "@/lib/api";
++import { GOOGLE_STATE_COOKIE, googleAuthUrl, googleConfig, googleRedirectUri } from "@/lib/google";
++import { safeNext } from "@/lib/nextPath";
++
++/** Sends the visitor to Google to choose an account. ?next= is where to return after signing in. */
++export default apiHandler({
++  async GET(req, res) {
++    const config = googleConfig();
++    if (!config) return res.redirect(302, "/auth?form=login&error=google_unavailable");
++
++    const state = crypto.randomBytes(16).toString("hex");
++    const next = safeNext(req.query.next) ?? "/";
++    const cookie = [
++      `${GOOGLE_STATE_COOKIE}=${encodeURIComponent(`${state}|${next}`)}`,
++      "Path=/api/auth/google",
++      "HttpOnly",
++      "SameSite=Lax",
++      "Max-Age=600",
++      ...(process.env.NODE_ENV === "production" ? ["Secure"] : []),
++    ].join("; ");
++    res.setHeader("Set-Cookie", cookie);
++    return res.redirect(302, googleAuthUrl(config.clientId, googleRedirectUri(appUrl(req)), state));
++  },
++});
+diff --git a/pages/api/auth/login.ts b/pages/api/auth/login.ts
+index 3d08c8a..7f2c869 100644
+--- a/pages/api/auth/login.ts
++++ b/pages/api/auth/login.ts
+@@ -34,0 +35,6 @@ export default apiHandler({
++    if (user && !user.password_hash) {
++      return res.status(401).json({
++        success: false,
++        message: "This account signs in with Google. Use Continue with Google, or reset your password to add one.",
++      });
++    }
+diff --git a/pages/api/orders/index.ts b/pages/api/orders/index.ts
+index 508603d..2f16731 100644
+--- a/pages/api/orders/index.ts
++++ b/pages/api/orders/index.ts
+@@ -3,0 +4 @@ import { ORDER_WITH_ITEMS, serializeOrder } from "@/lib/orders";
++import { parsePage } from "@/lib/paging";
+@@ -6,0 +8 @@ export default apiHandler({
++  // Newest first. With ?page= (and optional ?pageSize=) one page is returned with the total count.
+@@ -10,3 +12,9 @@ export default apiHandler({
+-    const orders = unwrap(
+-      await supabase.from("orders").select(ORDER_WITH_ITEMS).order("purchase_date", { ascending: false })
+-    );
++    let query = supabase
++      .from("orders")
++      .select(ORDER_WITH_ITEMS, { count: "exact" })
++      .order("purchase_date", { ascending: false });
++    const paged = req.query.page !== undefined;
++    const { page, pageSize, from, to } = parsePage(req.query);
++    if (paged) query = query.range(from, to);
++    const result = await query;
++    const orders = unwrap(result);
+@@ -14 +22,6 @@ export default apiHandler({
+-    return res.status(200).json({ success: true, orders: orders.map(serializeOrder) });
++    return res.status(200).json({
++      success: true,
++      orders: orders.map(serializeOrder),
++      total: result.count ?? orders.length,
++      ...(paged && { page, pageSize }),
++    });
+diff --git a/pages/api/products/[id].ts b/pages/api/products/[id].ts
+index c752929..6be748b 100644
+--- a/pages/api/products/[id].ts
++++ b/pages/api/products/[id].ts
+@@ -45 +45,2 @@ export default apiHandler({
+-  async DELETE(req, res) {
++  // Hide or show a product. Products are never deleted, so order and stock history keep their link.
++  async PATCH(req, res) {
+@@ -48,0 +50,4 @@ export default apiHandler({
++    const isActive = (req.body ?? {}).isActive;
++    if (typeof isActive !== "boolean") {
++      return res.status(400).json({ success: false, message: "isActive must be true or false." });
++    }
+@@ -50,7 +55,3 @@ export default apiHandler({
+-    // Past order items keep their name/price snapshot; product_id is set to NULL.
+-    const deleted = unwrap(await supabase.from("products").delete().eq("id", id).select("id"));
+-    if (!deleted.length) return res.status(404).json({ success: false, message: "Product not found." });
+-
+-    await removeProductImages(id).catch((err) =>
+-      console.error(`Failed to clean up images for product ${id}:`, err)
+-    );
++    const updated = unwrap(await supabase.from("products").update({ is_active: isActive }).eq("id", id).select("id"));
++    if (!updated.length) return res.status(404).json({ success: false, message: "Product not found." });
++    const product = unwrap(await supabase.from("products").select(PRODUCT_WITH_SIZES).eq("id", id).single());
+@@ -58 +59 @@ export default apiHandler({
+-    return res.status(200).json({ success: true });
++    return res.status(200).json({ success: true, product: serializeProduct(product) });
+diff --git a/pages/api/products/index.ts b/pages/api/products/index.ts
+index 57ff358..e1fb7ec 100644
+--- a/pages/api/products/index.ts
++++ b/pages/api/products/index.ts
+@@ -13,0 +14,3 @@ export default apiHandler({
++    // ?all=1 (admin only) includes hidden products; the store only shows active ones.
++    const all = req.query.all === "1";
++    if (all && !(await requireAdmin(req, res))) return;
+@@ -15,0 +19 @@ export default apiHandler({
++    if (!all) query = query.eq("is_active", true);
+@@ -31 +35,2 @@ export default apiHandler({
+-    const { id } = unwrap(await supabase.from("products").insert(input.data).select("id").single());
++    // Saved with stock 0; set_product_sizes then sets it and logs the opening stock in stock_movements.
++    const { id } = unwrap(await supabase.from("products").insert({ ...input.data, stock: 0 }).select("id").single());
+diff --git a/scripts/seed.ts b/scripts/seed.ts
+index 08a44be..a8e5d8f 100644
+--- a/scripts/seed.ts
++++ b/scripts/seed.ts
+@@ -16,2 +16,2 @@ const products = [
+-  { name: "Noor Perfume", category: "perfumes", subcategory: null, price: 1890, stock: 14, overview: "A warm floral signature with soft amber undertones.", image_url: "/images/perfumefeatured.jpg", features: { "50ml": 1890, "100ml": 2990 } },
+-  { name: "Aster Perfume", category: "perfumes", subcategory: null, price: 1990, stock: 11, overview: "Fresh, layered notes crafted for graceful everyday wear.", image_url: "/images/perfumefeatured.jpg", features: { "50ml": 1990, "100ml": 3190 } },
++  { name: "Noor Perfume", category: "perfumes", subcategory: null, price: 1890, stock: 14, overview: "A warm floral signature with soft amber undertones.", image_url: "/images/perfumefeatured.jpg", sizePrices: { "50ml": 1890, "100ml": 2990 } },
++  { name: "Aster Perfume", category: "perfumes", subcategory: null, price: 1990, stock: 11, overview: "Fresh, layered notes crafted for graceful everyday wear.", image_url: "/images/perfumefeatured.jpg", sizePrices: { "50ml": 1990, "100ml": 3190 } },
+@@ -25 +25,7 @@ async function main() {
+-    const rows = unwrap(await supabase.from("products").insert(products).select("id, name"));
++    // Stock 0 here: set_product_sizes sets it and logs the opening stock in stock_movements.
++    const rows = unwrap(
++      await supabase
++        .from("products")
++        .insert(products.map(({ sizePrices: _sizePrices, ...p }) => ({ ...p, stock: 0 })))
++        .select("id, name")
++    );
+@@ -29 +35 @@ async function main() {
+-      const priced = Object.entries(product.features ?? {});
++      const priced = Object.entries(product.sizePrices ?? {});
+diff --git a/supabase/checks/20261210120100_restock_on_cancel.sql b/supabase/checks/20261210120100_restock_on_cancel.sql
+index 605ac55..fe84eb0 100644
+--- a/supabase/checks/20261210120100_restock_on_cancel.sql
++++ b/supabase/checks/20261210120100_restock_on_cancel.sql
+@@ -55 +55 @@ begin
+-  if (select coalesce(sum(quantity), 0) from public.stock_movements where product_id in (v_top, v_bag)) <> 0 then
++  if (select coalesce(sum(quantity), 0) from public.stock_movements where product_id in (v_top, v_bag) and reason in ('sale', 'cancel')) <> 0 then
+diff --git a/supabase/checks/20261211120000_improvements.sql b/supabase/checks/20261211120000_improvements.sql
+new file mode 100644
+index 0000000..a79498f
+--- /dev/null
++++ b/supabase/checks/20261211120000_improvements.sql
+@@ -0,0 +1,140 @@
++-- Check for 20261211120000_improvements.sql. Run in the SQL Editor AFTER applying the migration.
++-- Everything runs in one transaction and is rolled back: no data changes.
++begin;
++do $$
++declare
++  v_top bigint;
++  v_bag bigint;
++  v_user bigint;
++  v_order bigint;
++  v_failed boolean;
++  v_count integer;
++  v_shipping jsonb := '{"firstName":"T","lastName":"T","address":"A","city":"C","province":"P","zip":"1","phone":"1"}';
++begin
++  -- 1. No GCash reference is on two orders, and a reused one is refused with a clear message.
++  if exists (select payment_reference from public.orders where payment_reference is not null
++             group by payment_reference having count(*) > 1) then
++    raise exception 'FAIL: a GCash reference is still on more than one order';
++  end if;
++  insert into public.products (name, category, subcategory, price, stock)
++    values ('Check Bag', 'accessories', 'handbags', 800, 5) returning id into v_bag;
++  v_order := public.place_order(null, 'check@example.com', 'CHECK-I1', 'BILL-CHECK', v_shipping, 'GCash', 100,
++    jsonb_build_array(jsonb_build_object('product_id', v_bag, 'quantity', 1)), '99887766554433');
++  v_failed := false;
++  begin
++    perform public.place_order(null, 'check@example.com', 'CHECK-I2', 'BILL-CHECK', v_shipping, 'GCash', 100,
++      jsonb_build_array(jsonb_build_object('product_id', v_bag, 'quantity', 1)), '99887766554433');
++  exception when sqlstate 'JB409' then v_failed := sqlerrm like '%already used%';
++  end;
++  if not v_failed then raise exception 'FAIL: a reused GCash reference should be refused'; end if;
++  raise notice 'PASS: each GCash reference is used by one order only';
++
++  -- 2. The three foreign-key indexes exist.
++  select count(*) into v_count from pg_indexes
++    where schemaname = 'public'
++      and indexname in ('cart_items_product_id_idx', 'stock_movements_product_id_idx', 'stock_movements_supplier_id_idx');
++  if v_count <> 3 then raise exception 'FAIL: expected 3 new foreign-key indexes, found %', v_count; end if;
++  raise notice 'PASS: foreign-key indexes exist';
++
++  -- 3. A category that doesn't exist is refused.
++  v_failed := false;
++  begin
++    insert into public.products (name, category, price, stock) values ('Bad', 'shoe', 1, 1);
++  exception when foreign_key_violation then v_failed := true;
++  end;
++  if not v_failed then raise exception 'FAIL: an unknown category should be refused'; end if;
++  v_failed := false;
++  begin
++    insert into public.products (name, category, subcategory, price, stock) values ('Bad', 'shoes', 'boots', 1, 1);
++  exception when foreign_key_violation then v_failed := true;
++  end;
++  if not v_failed then raise exception 'FAIL: an unknown subcategory should be refused'; end if;
++  raise notice 'PASS: categories and subcategories must exist';
++
++  -- 4. A hidden product can't be bagged or ordered.
++  select id into v_user from public.users limit 1;
++  if v_user is null then
++    insert into public.users (first_name, last_name, email, password_hash)
++      values ('Check', 'User', 'check-user@example.com', 'x') returning id into v_user;
++  end if;
++  update public.products set is_active = false where id = v_bag;
++  v_failed := false;
++  begin
++    perform public.set_cart_line(v_user, v_bag, null, 1, 'add');
++  exception when sqlstate 'JB409' then v_failed := true;
++  end;
++  if not v_failed then raise exception 'FAIL: a hidden product should not go into the bag'; end if;
++  v_failed := false;
++  begin
++    perform public.place_order(null, 'check@example.com', 'CHECK-I3', 'BILL-CHECK', v_shipping, 'GCash', 100,
++      jsonb_build_array(jsonb_build_object('product_id', v_bag, 'quantity', 1)));
++  exception when sqlstate 'JB409' then v_failed := true;
++  end;
++  if not v_failed then raise exception 'FAIL: a hidden product should not be ordered'; end if;
++  raise notice 'PASS: hidden products cannot be bagged or ordered';
++
++  -- 5. Low stock lists active items under their reorder level only.
++  insert into public.products (name, category, price, stock, reorder_level)
++    values ('Check Top', 'tops', 500, 0, 5) returning id into v_top;
++  perform public.set_product_sizes(v_top,
++    '[{"size":"Small","price":null,"stock":2},{"size":"Medium","price":null,"stock":9}]'::jsonb, 0);
++  if not exists (select 1 from public.admin_low_stock() where product_id = v_top and size = 'Small')
++    or exists (select 1 from public.admin_low_stock() where product_id = v_top and size = 'Medium')
++    or exists (select 1 from public.admin_low_stock() where product_id = v_bag) then
++    raise exception 'FAIL: low stock should list Small (2 < 5), not Medium (9) or the hidden bag';
++  end if;
++  raise notice 'PASS: low stock lists active items under the reorder level';
++
++  -- 7. Stock typed in the form is logged as an adjustment, per size.
++  if (select sum(quantity) from public.stock_movements where product_id = v_top and reason = 'adjustment') <> 11 then
++    raise exception 'FAIL: the first save should log +2 and +9 as adjustments';
++  end if;
++  perform public.set_product_sizes(v_top,
++    '[{"size":"Small","price":null,"stock":5},{"size":"Medium","price":null,"stock":9}]'::jsonb, 0);
++  if (select quantity from public.stock_movements
++      where product_id = v_top and reason = 'adjustment' and size = 'Small' order by id desc limit 1) <> 3
++    or (select count(*) from public.stock_movements where product_id = v_top and reason = 'adjustment') <> 3 then
++    raise exception 'FAIL: changing Small from 2 to 5 should log one +3 adjustment and nothing for Medium';
++  end if;
++  raise notice 'PASS: stock edits in the product form are logged';
++
++  -- 6. Admin changes are in the audit log; sales are not.
++  if not exists (select 1 from public.audit_log
++                 where table_name = 'products' and row_id = v_bag and action = 'update'
++                   and changes ? 'is_active') then
++    raise exception 'FAIL: hiding a product should be in the audit log';
++  end if;
++  if exists (select 1 from public.audit_log
++             where table_name = 'products' and row_id = v_bag and action = 'update' and changes ? 'stock') then
++    raise exception 'FAIL: stock changes from sales should not be in the audit log';
++  end if;
++  perform public.admin_set_payment_status(v_order, 'paid');
++  if not exists (select 1 from public.audit_log
++                 where table_name = 'orders' and row_id = v_order and changes ? 'payment_status') then
++    raise exception 'FAIL: marking an order paid should be in the audit log';
++  end if;
++  raise notice 'PASS: admin changes are logged in audit_log';
++
++  -- 8. Cleanup removes expired reset links and old rate-limit rows.
++  update public.users set reset_token_hash = 'check-expired', reset_token_expires = now() - interval '1 hour'
++    where id = v_user;
++  insert into public.rate_limits (key, count, window_start)
++    values ('check:old', 1, now() - interval '2 days');
++  perform public.cleanup_expired();
++  if exists (select 1 from public.users where reset_token_hash = 'check-expired')
++    or exists (select 1 from public.rate_limits where key = 'check:old') then
++    raise exception 'FAIL: cleanup_expired should clear expired links and old rate-limit rows';
++  end if;
++  raise notice 'PASS: cleanup_expired clears expired data';
++
++  -- 9 and 10. Google accounts may have no password; features is gone.
++  insert into public.users (first_name, last_name, email, password_hash, google_sub)
++    values ('G', 'User', 'check-google@example.com', null, 'check-sub-1');
++  if exists (select 1 from information_schema.columns
++             where table_schema = 'public' and table_name = 'products' and column_name = 'features') then
++    raise exception 'FAIL: products.features should be dropped';
++  end if;
++  raise notice 'PASS: Google accounts and dropped features column';
++end;
++$$;
++rollback;
+diff --git a/supabase/ci/roles.sql b/supabase/ci/roles.sql
+new file mode 100644
+index 0000000..b32bd10
+--- /dev/null
++++ b/supabase/ci/roles.sql
+@@ -0,0 +1,8 @@
++-- Stand-ins for what a Supabase project already has, so the migrations run on plain Postgres in CI.
++do $$ begin
++  if not exists (select 1 from pg_roles where rolname='anon') then create role anon; end if;
++  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated; end if;
++  if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role; end if;
++end $$;
++create schema if not exists storage;
++create table if not exists storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+diff --git a/supabase/ci/run.sh b/supabase/ci/run.sh
+new file mode 100755
+index 0000000..318fc20
+--- /dev/null
++++ b/supabase/ci/run.sh
+@@ -0,0 +1,48 @@
++#!/usr/bin/env bash
++# Runs every migration and every check against an empty Postgres, then two concurrency tests.
++# Used by .github/workflows/ci.yml. Needs psql and PG* variables (PGHOST, PGUSER, PGPASSWORD, PGDATABASE).
++set -euo pipefail
++cd "$(dirname "$0")/.."
++PSQL=(psql -X -q -v ON_ERROR_STOP=1)
++
++"${PSQL[@]}" -f ci/roles.sql
++for f in $(ls migrations/*.sql | sort); do
++  echo "== migration $(basename "$f")"
++  PGOPTIONS='-c client_min_messages=warning' "${PSQL[@]}" -f "$f"
++done
++
++for f in $(ls checks/*.sql | sort); do
++  echo "== check $(basename "$f")"
++  "${PSQL[@]}" -f "$f" 2>&1 | sed 's/^psql:.*NOTICE:  /  /'
++done
++
++echo "== concurrency: 30 adds of 1 from 10 sessions at once"
++ids=$("${PSQL[@]}" -tA -c "
++  with u as (insert into public.users (first_name, last_name, email, password_hash)
++             values ('Ci', 'User', 'ci-conc@example.com', 'x') returning id),
++       p as (insert into public.products (name, category, subcategory, price, stock)
++             values ('Ci Bag', 'accessories', 'handbags', 100, 100) returning id)
++  select u.id || ' ' || p.id from u, p;")
++read -r user product <<< "$ids"
++for i in $(seq 1 10); do
++  "${PSQL[@]}" -c "select public.set_cart_line($user, $product, null, 1, 'add'); select public.set_cart_line($user, $product, null, 1, 'add'); select public.set_cart_line($user, $product, null, 1, 'add');" >/dev/null &
++done
++wait
++qty=$("${PSQL[@]}" -tA -c "select quantity from public.cart_items where user_id = $user and product_id = $product")
++[ "$qty" = "30" ] || { echo "FAIL: expected 30 in the bag, got $qty"; exit 1; }
++echo "  PASS: no add was lost (30)"
++
++echo "== concurrency: two checkouts for the last unit"
++last=$("${PSQL[@]}" -tA -c "insert into public.products (name, category, subcategory, price, stock)
++  values ('Ci Last', 'accessories', 'handbags', 100, 1) returning id")
++ship='{"firstName":"T","lastName":"T","address":"A","city":"C","province":"P","zip":"1","phone":"1"}'
++for i in 1 2; do
++  ( "${PSQL[@]}" -c "select public.place_order(null, 'ci@example.com', 'CI-LAST-$i', 'B', '$ship', 'GCash', 100,
++      jsonb_build_array(jsonb_build_object('product_id', $last, 'quantity', 1)))" >/dev/null 2>&1 \
++    && echo ok || echo refused ) > "/tmp/ci-last-$i" &
++done
++wait
++results=$(cat /tmp/ci-last-1 /tmp/ci-last-2 | sort | tr '\n' ' ')
++stock=$("${PSQL[@]}" -tA -c "select stock from public.products where id = $last")
++[ "$results" = "ok refused " ] && [ "$stock" = "0" ] || { echo "FAIL: expected one order and stock 0, got '$results' stock $stock"; exit 1; }
++echo "  PASS: one checkout won, the other was refused, stock is 0"
+diff --git a/supabase/migrations/20261211120000_improvements.sql b/supabase/migrations/20261211120000_improvements.sql
+new file mode 100644
+index 0000000..fa1cde5
+--- /dev/null
++++ b/supabase/migrations/20261211120000_improvements.sql
+@@ -0,0 +1,462 @@
++-- Improvements from the project review (December 11, 2026).
++--
++--  1. A GCash reference number can be used for one order only.
++--  2. Indexes on the three foreign keys that had none.
++--  3. categories and subcategories tables: a product's category must be a real one.
++--  4. products.is_active: the admin hides a product instead of deleting it.
++--  5. products.reorder_level: the dashboard lists what is running low.
++--  6. audit_log: a history of admin changes to products and orders.
++--  7. Stock typed in the product form is logged in stock_movements ('adjustment').
++--  8. cleanup_expired(): removes old rate-limit rows and expired reset links, nightly.
++--  9. Google sign-in: users.google_sub, and password_hash may be empty for Google accounts.
++-- 10. The unused products.features column is dropped.
++
++-- ---------- 1. one order per GCash reference ----------
++
++-- Test orders made before this rule share a reference. Keep it on the newest order
++-- and clear it on the older ones, so the unique index can be built.
++with ranked as (
++  select id, row_number() over (partition by payment_reference order by purchase_date desc, id desc) as n
++  from public.orders
++  where payment_reference is not null
++)
++update public.orders o set payment_reference = null
++  from ranked r
++  where r.id = o.id and r.n > 1;
++
++create unique index if not exists orders_payment_reference_key
++  on public.orders (payment_reference)
++  where payment_reference is not null;
++
++-- ---------- 2. indexes on foreign keys ----------
++
++create index if not exists cart_items_product_id_idx on public.cart_items (product_id);
++create index if not exists stock_movements_product_id_idx on public.stock_movements (product_id);
++create index if not exists stock_movements_supplier_id_idx on public.stock_movements (supplier_id);
++
++-- ---------- 3. categories ----------
++
++create table if not exists public.categories (
++  slug text primary key,
++  sort_order integer not null default 0
++);
++
++create table if not exists public.subcategories (
++  category text not null references public.categories (slug) on update cascade,
++  slug text not null,
++  sort_order integer not null default 0,
++  primary key (category, slug)
++);
++
++alter table public.categories enable row level security;
++alter table public.subcategories enable row level security;
++
++-- The same list as CATEGORIES in lib/products.ts.
++insert into public.categories (slug, sort_order) values
++  ('tops', 1), ('bottoms', 2), ('vestments', 3), ('dresses', 4),
++  ('perfumes', 5), ('shoes', 6), ('accessories', 7)
++on conflict (slug) do nothing;
++
++insert into public.subcategories (category, slug, sort_order) values
++  ('vestments', 'capes', 1), ('vestments', 'cloaks', 2), ('vestments', 'robes', 3),
++  ('shoes', 'sandals', 1), ('shoes', 'heels', 2), ('shoes', 'flats', 3),
++  ('accessories', 'handbags', 1), ('accessories', 'earrings', 2), ('accessories', 'necklace', 3),
++  ('accessories', 'bracelets', 4), ('accessories', 'rings', 5)
++on conflict (category, slug) do nothing;
++
++-- Any value already in use is kept, so no existing product breaks the new keys.
++insert into public.categories (slug, sort_order)
++  select distinct category, 99 from public.products
++on conflict (slug) do nothing;
++insert into public.subcategories (category, slug, sort_order)
++  select distinct category, subcategory, 99 from public.products where subcategory is not null
++on conflict (category, slug) do nothing;
++
++alter table public.products
++  add constraint products_category_fkey
++    foreign key (category) references public.categories (slug) on update cascade;
++-- When subcategory is null the pair isn't checked (MATCH SIMPLE); the category key above still is.
++alter table public.products
++  add constraint products_subcategory_fkey
++    foreign key (category, subcategory) references public.subcategories (category, slug) on update cascade;
++
++-- ---------- 4 and 5. hide instead of delete; low-stock level ----------
++
++alter table public.products
++  add column if not exists is_active boolean not null default true,
++  add column if not exists reorder_level integer not null default 5 check (reorder_level >= 0);
++
++-- Products and sizes below their product's reorder level, lowest stock first.
++-- Hidden products are left out.
++create or replace function public.admin_low_stock()
++returns table (product_id bigint, name text, size text, stock integer, reorder_level integer)
++language sql
++stable
++set search_path = ''
++as $$
++  select p.id, p.name, ps.size, coalesce(ps.stock, p.stock), p.reorder_level
++  from public.products p
++  left join public.product_sizes ps on ps.product_id = p.id
++  where p.is_active
++    and coalesce(ps.stock, p.stock) < p.reorder_level
++  order by coalesce(ps.stock, p.stock), p.name, ps.sort_order;
++$$;
++
++revoke execute on function public.admin_low_stock() from public, anon, authenticated;
++grant execute on function public.admin_low_stock() to service_role;
++
++-- ---------- 6. audit log ----------
++
++create table if not exists public.audit_log (
++  id bigint generated always as identity primary key,
++  table_name text not null,
++  row_id bigint not null,
++  action text not null check (action in ('insert', 'update', 'delete')),
++  -- insert/delete: the row; update: { column: [old, new] } for each changed column.
++  changes jsonb not null,
++  created_at timestamptz not null default now()
++);
++
++create index if not exists audit_log_created_at_idx on public.audit_log (created_at desc);
++alter table public.audit_log enable row level security;
++
++-- Only the admin changes products and order status or payment, so every row here is
++-- an admin action. Stock is left out: sales change it constantly, and stock changes
++-- have their own history in stock_movements.
++create or replace function public.audit_row() returns trigger
++language plpgsql
++set search_path = ''
++as $$
++declare
++  v_old jsonb;
++  v_new jsonb;
++  v_changes jsonb;
++  v_ignore text[] := array['stock', 'updated_at', 'status_updated_at', 'paid_at'];
++begin
++  if tg_op = 'INSERT' then
++    insert into public.audit_log (table_name, row_id, action, changes)
++      values (tg_table_name, new.id, 'insert', to_jsonb(new) - v_ignore);
++    return null;
++  elsif tg_op = 'DELETE' then
++    insert into public.audit_log (table_name, row_id, action, changes)
++      values (tg_table_name, old.id, 'delete', to_jsonb(old) - v_ignore);
++    return null;
++  end if;
++
++  v_old := to_jsonb(old) - v_ignore;
++  v_new := to_jsonb(new) - v_ignore;
++  select jsonb_object_agg(n.key, jsonb_build_array(v_old -> n.key, n.value))
++    into v_changes
++    from jsonb_each(v_new) n
++    where (v_old -> n.key) is distinct from n.value;
++  if v_changes is not null then
++    insert into public.audit_log (table_name, row_id, action, changes)
++      values (tg_table_name, new.id, 'update', v_changes);
++  end if;
++  return null;
++end;
++$$;
++
++drop trigger if exists products_audit on public.products;
++create trigger products_audit
++  after insert or update or delete on public.products
++  for each row execute function public.audit_row();
++
++-- Orders are created by customers; only the admin's status and payment changes are logged.
++drop trigger if exists orders_audit on public.orders;
++create trigger orders_audit
++  after update of status, payment_status on public.orders
++  for each row execute function public.audit_row();
++
++-- ---------- 7. stock typed in the product form is logged ----------
++
++-- Same as before, plus: every change in stock (per size, or for the product when it
++-- has no sizes) is logged in stock_movements with reason 'adjustment'.
++create or replace function public.set_product_sizes(p_product_id bigint, p_sizes jsonb, p_stock integer)
++returns void
++language plpgsql
++set search_path = ''
++as $$
++declare
++  v_before jsonb;
++  v_after jsonb;
++begin
++  -- Lock the product first, like place_order does, so the two can't deadlock
++  -- and two saves of the same product run one after the other.
++  perform 1 from public.products where id = p_product_id for update;
++
++  -- Stock before: one entry per size, or one with size '' for a product without sizes.
++  select coalesce(jsonb_agg(jsonb_build_object('size', s.size, 'stock', s.stock)), '[]'::jsonb)
++    into v_before
++    from (
++      select size, stock from public.product_sizes where product_id = p_product_id
++      union all
++      select '', stock from public.products
++        where id = p_product_id
++          and not exists (select 1 from public.product_sizes where product_id = p_product_id)
++    ) s;
++
++  delete from public.product_sizes where product_id = p_product_id;
++
++  insert into public.product_sizes (product_id, size, price, stock, sort_order)
++  select p_product_id, btrim(s.size), s.price, s.stock, s.ord
++  from rows from (jsonb_to_recordset(coalesce(p_sizes, '[]'::jsonb)) as (size text, price numeric, stock integer))
++    with ordinality as s (size, price, stock, ord);
++
++  if not exists (select 1 from public.product_sizes where product_id = p_product_id) then
++    update public.products set stock = p_stock where id = p_product_id;
++  end if;
++
++  select coalesce(jsonb_agg(jsonb_build_object('size', s.size, 'stock', s.stock)), '[]'::jsonb)
++    into v_after
++    from (
++      select size, stock from public.product_sizes where product_id = p_product_id
++      union all
++      select '', stock from public.products
++        where id = p_product_id
++          and not exists (select 1 from public.product_sizes where product_id = p_product_id)
++    ) s;
++
++  insert into public.stock_movements (product_id, supplier_id, quantity, reason, size)
++  select p_product_id, null, coalesce(a.stock, 0) - coalesce(b.stock, 0), 'adjustment',
++    nullif(coalesce(a.size, b.size), '')
++  from jsonb_to_recordset(v_before) as b (size text, stock integer)
++  full join jsonb_to_recordset(v_after) as a (size text, stock integer) on a.size = b.size
++  where coalesce(a.stock, 0) <> coalesce(b.stock, 0);
++end;
++$$;
++
++revoke execute on function public.set_product_sizes(bigint, jsonb, integer) from public, anon, authenticated;
++grant execute on function public.set_product_sizes(bigint, jsonb, integer) to service_role;
++
++-- ---------- hidden products can't be bagged or ordered ----------
++
++-- set_cart_line: same as 20261210120000_cart_line.sql, plus the is_active check.
++create or replace function public.set_cart_line(
++  p_user_id bigint,
++  p_product_id bigint,
++  p_size text,
++  p_quantity integer,
++  p_mode text
++) returns integer
++language plpgsql
++set search_path = ''
++as $$
++declare
++  -- '' for products without sizes, as in cart_items.
++  v_size text := coalesce(btrim(p_size), '');
++  v_name text;
++  v_stock integer;
++  v_active boolean;
++  v_quantity integer;
++begin
++  if p_mode not in ('add', 'set') then
++    raise exception 'Unknown bag change %.', p_mode using errcode = 'JB400';
++  end if;
++  if p_quantity is null or p_quantity < 0 or (p_mode = 'add' and p_quantity < 1) then
++    raise exception 'Invalid quantity.' using errcode = 'JB400';
++  end if;
++
++  select name, stock, is_active into v_name, v_stock, v_active from public.products where id = p_product_id;
++  if not found or (not v_active and p_quantity > 0) then
++    raise exception 'This product is no longer available.' using errcode = 'JB409';
++  end if;
++
++  if exists (select 1 from public.product_sizes where product_id = p_product_id) then
++    select stock into v_stock from public.product_sizes where product_id = p_product_id and size = v_size;
++    if not found then
++      raise exception 'Please choose an available size for %.', v_name using errcode = 'JB409';
++    end if;
++  else
++    v_size := '';
++  end if;
++
++  if p_mode = 'add' then
++    select quantity + p_quantity into v_quantity
++      from public.cart_items
++      where user_id = p_user_id and product_id = p_product_id and size = v_size;
++    v_quantity := coalesce(v_quantity, p_quantity);
++  else
++    v_quantity := p_quantity;
++  end if;
++  v_quantity := least(v_quantity, greatest(v_stock, 0));
++
++  if v_quantity < 1 then
++    delete from public.cart_items
++      where user_id = p_user_id and product_id = p_product_id and size = v_size;
++    return 0;
++  end if;
++
++  -- One statement, so a change from the other tab can't slip in between.
++  -- For "add", the quantity is worked out again from the saved row.
++  insert into public.cart_items (user_id, product_id, size, quantity)
++    values (p_user_id, p_product_id, v_size, v_quantity)
++  on conflict (user_id, product_id, size) do update
++    set quantity = case
++      when p_mode = 'add' then least(public.cart_items.quantity + p_quantity, greatest(v_stock, 0))
++      else excluded.quantity
++    end
++  returning quantity into v_quantity;
++
++  return v_quantity;
++end;
++$$;
++
++revoke execute on function public.set_cart_line(bigint, bigint, text, integer, text) from public, anon, authenticated;
++grant execute on function public.set_cart_line(bigint, bigint, text, integer, text) to service_role;
++
++-- place_order: same as 20261210120300_payment_confirmation.sql, plus a clear message
++-- for a reused GCash reference and the is_active check.
++create or replace function public.place_order(
++  p_user_id bigint,
++  p_email text,
++  p_order_number text,
++  p_billing_id text,
++  p_shipping jsonb,
++  p_payment_method text,
++  p_shipping_cost numeric,
++  p_items jsonb,
++  p_payment_reference text default null
++) returns bigint
++language plpgsql
++set search_path = ''
++as $$
++declare
++  v_order_id bigint;
++  v_line jsonb;
++  v_product public.products;
++  v_size_row public.product_sizes;
++  v_quantity integer;
++  v_size text;
++  v_unit_price numeric(10, 2);
++  v_subtotal numeric(10, 2) := 0;
++  v_reference text := nullif(btrim(p_payment_reference), '');
++  v_constraint text;
++begin
++  if v_reference is not null
++    and exists (select 1 from public.orders where payment_reference = v_reference) then
++    raise exception 'This GCash reference number was already used for another order.' using errcode = 'JB409';
++  end if;
++
++  begin
++    insert into public.orders (
++      order_number, billing_id, user_id, email, first_name, last_name, address,
++      city, province, zip, phone, country, payment_method, payment_reference, shipping_cost, total_amount
++    ) values (
++      p_order_number, p_billing_id, p_user_id, p_email,
++      p_shipping ->> 'firstName', p_shipping ->> 'lastName', p_shipping ->> 'address',
++      p_shipping ->> 'city', p_shipping ->> 'province', p_shipping ->> 'zip',
++      p_shipping ->> 'phone', coalesce(p_shipping ->> 'country', 'Philippines'),
++      p_payment_method, v_reference, p_shipping_cost, 0
++    )
++    returning id into v_order_id;
++  exception when unique_violation then
++    -- Two checkouts with the same reference at the same moment: the index stops the second.
++    get stacked diagnostics v_constraint = constraint_name;
++    if v_constraint = 'orders_payment_reference_key' then
++      raise exception 'This GCash reference number was already used for another order.' using errcode = 'JB409';
++    end if;
++    raise;
++  end;
++
++  for v_line in select * from jsonb_array_elements(p_items) loop
++    v_quantity := (v_line ->> 'quantity')::integer;
++    v_size := nullif(btrim(v_line ->> 'size'), '');
++
++    -- Lock the row so concurrent orders can't oversell.
++    select * into v_product from public.products
++      where id = (v_line ->> 'product_id')::bigint
++      for update;
++    if not found or not v_product.is_active then
++      raise exception 'A product in your cart is no longer available.' using errcode = 'JB409';
++    end if;
++
++    if exists (select 1 from public.product_sizes where product_id = v_product.id) then
++      if v_size is null then
++        raise exception 'Please choose a size for %.', v_product.name using errcode = 'JB409';
++      end if;
++      select * into v_size_row from public.product_sizes
++        where product_id = v_product.id and size = v_size
++        for update;
++      if not found then
++        raise exception 'Size % of % is no longer available.', v_size, v_product.name using errcode = 'JB409';
++      end if;
++      if v_size_row.stock < v_quantity then
++        raise exception 'Not enough stock for % in size %.', v_product.name, v_size using errcode = 'JB409';
++      end if;
++      -- The trigger lowers products.stock to match.
++      update public.product_sizes set stock = stock - v_quantity where id = v_size_row.id;
++      -- Prices always come from the database, never from the client.
++      v_unit_price := coalesce(v_size_row.price, v_product.price);
++    else
++      if v_product.stock < v_quantity then
++        raise exception 'Not enough stock for %.', v_product.name using errcode = 'JB409';
++      end if;
++      update public.products set stock = stock - v_quantity where id = v_product.id;
++      v_unit_price := v_product.price;
++      v_size := null;
++    end if;
++
++    insert into public.order_items (order_id, product_id, name, image_url, size, quantity, unit_price)
++      values (v_order_id, v_product.id, v_product.name, v_product.image_url, v_size, v_quantity, v_unit_price);
++
++    insert into public.stock_movements (product_id, supplier_id, quantity, reason, size)
++      values (v_product.id, null, -v_quantity, 'sale', v_size);
++
++    v_subtotal := v_subtotal + v_unit_price * v_quantity;
++  end loop;
++
++  update public.orders set total_amount = v_subtotal + p_shipping_cost where id = v_order_id;
++  return v_order_id;
++end;
++$$;
++
++revoke execute on function public.place_order(bigint, text, text, text, jsonb, text, numeric, jsonb, text)
++  from public, anon, authenticated;
++grant execute on function public.place_order(bigint, text, text, text, jsonb, text, numeric, jsonb, text)
++  to service_role;
++
++-- ---------- 8. nightly cleanup ----------
++
++create or replace function public.cleanup_expired() returns void
++language plpgsql
++set search_path = ''
++as $$
++begin
++  delete from public.rate_limits where window_start < now() - interval '1 day';
++  update public.users
++    set reset_token_hash = null, reset_token_expires = null
++    where reset_token_expires < now();
++end;
++$$;
++
++revoke execute on function public.cleanup_expired() from public, anon, authenticated;
++grant execute on function public.cleanup_expired() to service_role;
++
++-- Schedule it with pg_cron where the database has it (Supabase does). If it can't be
++-- scheduled, the rest of this migration still applies; run the function by hand.
++do $$
++begin
++  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
++    create extension if not exists pg_cron;
++    perform cron.schedule('jb-cleanup-expired', '17 19 * * *', 'select public.cleanup_expired()');
++    raise notice 'Scheduled cleanup_expired() nightly at 3:17 AM Manila time.';
++  else
++    raise notice 'pg_cron is not available here; run select public.cleanup_expired(); by hand.';
++  end if;
++exception when others then
++  raise notice 'Could not schedule cleanup_expired() (%); run it by hand.', sqlerrm;
++end;
++$$;
++
++-- ---------- 9. Google sign-in ----------
++
++alter table public.users
++  add column if not exists google_sub text unique;
++-- Accounts created with Google have no password until they set one.
++alter table public.users
++  alter column password_hash drop not null;
++
++-- ---------- 10. drop the unused features column ----------
++
++alter table public.products drop column if exists features;
+diff --git a/types/index.ts b/types/index.ts
+index cca7a40..48572ac 100644
+--- a/types/index.ts
++++ b/types/index.ts
+@@ -28,0 +29,4 @@ export interface Product {
++  /** false: hidden from the store by the admin (kept for order and stock history). */
++  isActive: boolean;
++  /** The dashboard lists the product (or a size) when its stock is below this. */
++  reorderLevel: number;
+diff --git a/types/supabase.ts b/types/supabase.ts
+index 7011f8a..4949add 100644
+--- a/types/supabase.ts
++++ b/types/supabase.ts
+@@ -17 +17,3 @@ export type Database = {
+-          password_hash: string;
++          /** null for accounts created with Google sign-in */
++          password_hash: string | null;
++          google_sub: string | null;
+@@ -31 +33,2 @@ export type Database = {
+-          password_hash: string;
++          password_hash?: string | null;
++          google_sub?: string | null;
+@@ -45 +48,2 @@ export type Database = {
+-          password_hash?: string;
++          password_hash?: string | null;
++          google_sub?: string | null;
+@@ -71 +75,2 @@ export type Database = {
+-          features: Json | null;
++          is_active: boolean;
++          reorder_level: number;
+@@ -85 +90,2 @@ export type Database = {
+-          features?: Json | null;
++          is_active?: boolean;
++          reorder_level?: number;
+@@ -99 +105,2 @@ export type Database = {
+-          features?: Json | null;
++          is_active?: boolean;
++          reorder_level?: number;
+@@ -347,0 +355,25 @@ export type Database = {
++      categories: {
++        Row: { slug: string; sort_order: number };
++        Insert: { slug: string; sort_order?: number };
++        Update: { slug?: string; sort_order?: number };
++        Relationships: [];
++      };
++      subcategories: {
++        Row: { category: string; slug: string; sort_order: number };
++        Insert: { category: string; slug: string; sort_order?: number };
++        Update: { category?: string; slug?: string; sort_order?: number };
++        Relationships: [];
++      };
++      audit_log: {
++        Row: {
++          id: number;
++          table_name: string;
++          row_id: number;
++          action: "insert" | "update" | "delete";
++          changes: Json;
++          created_at: string;
++        };
++        Insert: never;
++        Update: never;
++        Relationships: [];
++      };
+@@ -400,0 +433,8 @@ export type Database = {
++      admin_low_stock: {
++        Args: Record<PropertyKey, never>;
++        Returns: { product_id: number; name: string; size: string | null; stock: number; reorder_level: number }[];
++      };
++      cleanup_expired: {
++        Args: Record<PropertyKey, never>;
++        Returns: undefined;
++      };
