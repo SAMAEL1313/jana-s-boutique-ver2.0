@@ -21,7 +21,7 @@ export default function Dialog({ label, onClose, children }: Props) {
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
-    // Focus the dialog itself, not its first button (in the GCash window that would be "Confirm Payment").
+    // Focus the dialog itself, not its first button (in the GCash window that would be "Place order").
     dialog.focus();
     // React strict mode (dev) runs this effect twice: closing here lets the second run open it again.
     return () => {

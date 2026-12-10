@@ -1,3 +1,7 @@
+import type { OrderStatus, PaymentStatus } from "@/types/supabase";
+
+export type { OrderStatus, PaymentStatus };
+
 export type Category =
   | "tops"
   | "bottoms"
@@ -82,7 +86,18 @@ export interface OrderDTO {
   shippingCost: number;
   totalAmount: number;
   createdAt: string;
+  status: OrderStatus;
+  statusUpdatedAt: string | null;
+  paymentStatus: PaymentStatus;
+  paidAt: string | null;
+  /** The GCash reference number the customer entered; null for orders placed before it was asked. */
+  paymentReference: string | null;
   items: OrderItemDTO[];
+}
+
+export interface SupplierDTO {
+  id: number;
+  name: string;
 }
 
 export interface CustomerDTO {

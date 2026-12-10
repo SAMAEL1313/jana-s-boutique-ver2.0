@@ -35,3 +35,18 @@ export function appUrl(req: NextApiRequest) {
   const proto = (req.headers["x-forwarded-proto"] as string) || "http";
   return `${proto}://${req.headers.host}`;
 }
+
+/** HTTP status for the error codes our Postgres functions raise (see supabase/migrations). */
+const DB_RULE_STATUS: Record<string, number> = { JB400: 400, JB404: 404, JB409: 409 };
+
+/**
+ * Sends a rule error from a Postgres function (JB400 bad input, JB404 not found,
+ * JB409 not allowed now) with its message. Returns false for any other error,
+ * which the caller should throw so it becomes a 500.
+ */
+export function sendDbRuleError(res: NextApiResponse, error: { code?: string; message: string }) {
+  const status = error.code ? DB_RULE_STATUS[error.code] : undefined;
+  if (!status) return false;
+  res.status(status).json({ success: false, message: error.message });
+  return true;
+}

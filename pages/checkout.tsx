@@ -13,6 +13,7 @@ import { useCart } from "@/context/CartContext";
 import { stockWarning } from "@/lib/cart";
 import { api } from "@/lib/fetcher";
 import { signInPath } from "@/lib/nextPath";
+import { parsePaymentReference } from "@/lib/orderStatus";
 import { SHIPPING_COST } from "@/lib/products";
 import type { OrderDTO } from "@/types";
 
@@ -44,6 +45,9 @@ export default function Checkout() {
   const [alert, setAlert] = useState("");
   const [showGcashModal, setShowGcashModal] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentReference, setPaymentReference] = useState("");
+  /** Shown in the GCash window, below the button. */
+  const [referenceError, setReferenceError] = useState("");
 
   const setField = (field: keyof ShippingInfo) => (e: ChangeEvent<HTMLInputElement>) =>
     setInfo((prev) => ({ ...prev, [field]: e.target.value }));
@@ -105,6 +109,9 @@ export default function Checkout() {
 
   const processOrder = async () => {
     if (!currentUser) return setAlert("You must be logged in to place an order.");
+    const reference = parsePaymentReference(paymentReference);
+    if (typeof reference !== "string") return setReferenceError(reference.error);
+    setReferenceError("");
 
     setIsProcessing(true);
     const data = await api<{ order: OrderDTO }>("/api/checkout", {
@@ -112,6 +119,7 @@ export default function Checkout() {
         ...info,
         saveAddress,
         paymentMethod: selectedPayment,
+        paymentReference: reference,
         items: cartItems.map((item) => ({ productId: item.id, quantity: item.quantity, size: item.size })),
       },
     });
@@ -278,19 +286,48 @@ export default function Checkout() {
                 <span className="text-sm text-muted">Jana&apos;s Boutique | janas.work.ph</span>
               </div>
 
-              <div className="space-y-4 p-6 text-center">
+              <form
+                className="space-y-4 p-6 text-center"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  processOrder();
+                }}
+              >
                 <p className="text-sm text-muted">Send your payment to the following GCash number:</p>
                 <p className="font-display text-2xl tracking-wider">0948-892-9764</p>
                 <p className="text-lg">
                   Amount: <span className="font-semibold text-accent">₱{total.toLocaleString()}</span>
                 </p>
-                <button type="button" onClick={processOrder} disabled={isProcessing} className="btn w-full">
-                  {isProcessing ? "Processing..." : "Confirm Payment"}
+                <div className="text-left">
+                  <Field
+                    label="GCash reference no."
+                    value={paymentReference}
+                    onChange={(e) => {
+                      setPaymentReference(e.target.value);
+                      setReferenceError("");
+                    }}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    required
+                    aria-invalid={referenceError ? true : undefined}
+                    aria-describedby="reference-help"
+                  />
+                  <p id="reference-help" className="mt-1.5 text-sm text-muted">
+                    It&apos;s on your GCash receipt. We check it before we ship your order.
+                  </p>
+                </div>
+                <button type="submit" disabled={isProcessing} className="btn w-full">
+                  {isProcessing ? "Placing your order..." : "Place order"}
                 </button>
+                {/* Below the button, so the message doesn't move it. Always rendered so it is announced. */}
+                <p role="alert" className="text-sm text-accent empty:hidden">
+                  {referenceError}
+                </p>
                 <button type="button" onClick={() => setShowGcashModal(false)} className="btn-outline w-full">
                   Cancel
                 </button>
-              </div>
+              </form>
 
               <div className="flex justify-center border-t border-line p-4">
                 <Image src="/images/GCASH.png" alt="GCash Logo" width={96} height={40} className="h-auto w-24" />

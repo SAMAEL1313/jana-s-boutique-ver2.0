@@ -166,7 +166,7 @@ export default function Navbar() {
 
       {/* Wordmark */}
       <div
-        className={`flex justify-center overflow-hidden transition-all duration-500 ${showTitle ? "max-h-24 pt-5 opacity-100" : "max-h-0 pt-0 opacity-0"}`}
+        className={`flex justify-center overflow-hidden transition-[max-height,padding,opacity] duration-500 motion-reduce:transition-none ${showTitle ? "max-h-24 pt-5 opacity-100" : "max-h-0 pt-0 opacity-0"}`}
       >
         <Link href={isAdmin ? "/admindashboard" : "/"} aria-label="Jana's Boutique home">
           <Wordmark />
@@ -215,7 +215,7 @@ export default function Navbar() {
             >
               <FaShoppingBag size={20} className={iconClass} />
               {cartItems.length > 0 && (
-                <span className="absolute -top-2 -right-2.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[10px] text-accent-ink">
+                <span className="absolute -top-2 -right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-xs text-accent-ink">
                   {cartItems.length}
                 </span>
               )}

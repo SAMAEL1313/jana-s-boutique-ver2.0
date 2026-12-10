@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { oneLess, sameLine, stockWarning, withFreshStock, withLine } from "@/lib/cart";
+import { oneLess, parseCartChange, sameLine, stockWarning, withFreshStock, withLine } from "@/lib/cart";
 import type { CartItem } from "@/types";
 
 const line = (patch: Partial<CartItem>): CartItem => ({
@@ -119,5 +119,36 @@ describe("stockWarning", () => {
   it("says a sold-out size or product has to be removed", () => {
     expect(stockWarning(line({ stock: 0 }))).toBe("Size Small is sold out. Remove it to check out.");
     expect(stockWarning(line({ size: null, stock: 0 }))).toBe("Sold out. Remove it to check out.");
+  });
+});
+
+describe("parseCartChange", () => {
+  it("accepts an add of at least 1 and a set of 0 or more", () => {
+    expect(parseCartChange({ productId: 3, size: " Small ", quantity: 2, mode: "add" })).toEqual({
+      productId: 3,
+      size: "Small",
+      quantity: 2,
+      mode: "add",
+    });
+    expect(parseCartChange({ productId: 3, quantity: 0, mode: "set" })).toEqual({
+      productId: 3,
+      size: null,
+      quantity: 0,
+      mode: "set",
+    });
+  });
+
+  it("treats an empty size as no size", () => {
+    expect(parseCartChange({ productId: 3, size: "  ", quantity: 1, mode: "add" })).toMatchObject({ size: null });
+  });
+
+  it("refuses an unknown mode, a bad product id and bad quantities", () => {
+    expect(parseCartChange({ productId: 3, quantity: 1, mode: "replace" })).toHaveProperty("error");
+    expect(parseCartChange({ productId: "x", quantity: 1, mode: "add" })).toHaveProperty("error");
+    expect(parseCartChange({ productId: 3, quantity: 0, mode: "add" })).toHaveProperty("error");
+    expect(parseCartChange({ productId: 3, quantity: -1, mode: "set" })).toHaveProperty("error");
+    expect(parseCartChange({ productId: 3, quantity: 1.5, mode: "set" })).toHaveProperty("error");
+    expect(parseCartChange({ productId: 3, quantity: 1000, mode: "set" })).toHaveProperty("error");
+    expect(parseCartChange(undefined)).toHaveProperty("error");
   });
 });

@@ -47,7 +47,7 @@ export default function ProductCard({ product, index = 0, initiallyOpen = false 
         </button>
 
         <button onClick={() => setShowModal(true)} className="block w-full cursor-pointer px-4 py-4 text-left">
-          <p className="eyebrow mb-1 !text-[0.65rem]">{product.folder}</p>
+          <p className="eyebrow mb-1">{product.folder}</p>
           <h3 className="font-display text-xl leading-tight font-semibold text-ink">{product.name}</h3>
           <p className="mt-1 text-muted">₱{product.price.toLocaleString()}</p>
         </button>

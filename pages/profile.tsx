@@ -7,6 +7,7 @@ import ProductPhoto from "@/components/ProductPhoto";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/fetcher";
 import { signInPath } from "@/lib/nextPath";
+import { customerPaymentNote, ORDER_STATUS_LABEL } from "@/lib/orderStatus";
 import type { OrderDTO } from "@/types";
 
 export default function Profile() {
@@ -39,7 +40,7 @@ export default function Profile() {
       <Navbar />
 
       <main className="mx-auto w-full max-w-4xl px-6 pt-48 pb-20">
-        <p className="eyebrow">Welcome back, {currentUser.firstName}</p>
+        <p className="eyebrow">My account</p>
         <h1 className="mt-2 mb-6 font-display text-5xl font-medium">
           {tab === "account" ? "Account Settings" : "Order History"}
         </h1>
@@ -77,10 +78,22 @@ export default function Profile() {
             {orders.map((order) => (
               <article key={order.id} className="card p-6">
                 <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3">
-                  <h2 className="font-display text-xl font-semibold">{order.orderNumber}</h2>
-                  <p className="text-sm text-muted">
-                    {new Date(order.createdAt).toLocaleString()} · {order.paymentMethod}
-                  </p>
+                  <div>
+                    <h2 className="font-display text-xl font-semibold">{order.orderNumber}</h2>
+                    <p className="text-sm text-muted">
+                      {new Date(order.createdAt).toLocaleString()} · {order.paymentMethod}
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-0.5 sm:items-end sm:text-right">
+                    <p className={`font-display text-lg font-semibold ${order.status === "cancelled" ? "text-muted" : "text-moss"}`}>
+                      {ORDER_STATUS_LABEL[order.status]}
+                    </p>
+                    {customerPaymentNote(order) && (
+                      <p className={`text-sm ${order.paymentStatus === "unpaid" ? "text-accent" : "text-muted"}`}>
+                        {customerPaymentNote(order)}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 {order.items.map((item) => (

@@ -158,6 +158,11 @@ export type Database = {
           shipping_cost: number;
           total_amount: number;
           purchase_date: string;
+          status: OrderStatus;
+          status_updated_at: string | null;
+          payment_status: PaymentStatus;
+          paid_at: string | null;
+          payment_reference: string | null;
         };
         Insert: {
           id?: number;
@@ -177,6 +182,11 @@ export type Database = {
           shipping_cost: number;
           total_amount: number;
           purchase_date?: string;
+          status?: OrderStatus;
+          status_updated_at?: string | null;
+          payment_status?: PaymentStatus;
+          paid_at?: string | null;
+          payment_reference?: string | null;
         };
         Update: {
           id?: number;
@@ -196,6 +206,11 @@ export type Database = {
           shipping_cost?: number;
           total_amount?: number;
           purchase_date?: string;
+          status?: OrderStatus;
+          status_updated_at?: string | null;
+          payment_status?: PaymentStatus;
+          paid_at?: string | null;
+          payment_reference?: string | null;
         };
         Relationships: [
           {
@@ -297,6 +312,39 @@ export type Database = {
           },
         ];
       };
+      suppliers: {
+        Row: {
+          id: number;
+          name: string;
+          contact_person: string | null;
+          email: string | null;
+          phone: string | null;
+          address: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: number;
+          name: string;
+          contact_person?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          address?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: number;
+          name?: string;
+          contact_person?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          address?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -310,11 +358,32 @@ export type Database = {
           p_payment_method: string;
           p_shipping_cost: number;
           p_items: Json;
+          p_payment_reference?: string | null;
         };
         Returns: number;
       };
       set_cart: {
         Args: { p_user_id: number; p_items: Json };
+        Returns: undefined;
+      };
+      set_cart_line: {
+        Args: { p_user_id: number; p_product_id: number; p_size: string | null; p_quantity: number; p_mode: "add" | "set" };
+        Returns: number;
+      };
+      admin_set_order_status: {
+        Args: { p_order_id: number; p_status: "shipped" | "delivered" };
+        Returns: undefined;
+      };
+      admin_cancel_order: {
+        Args: { p_order_id: number };
+        Returns: undefined;
+      };
+      admin_set_payment_status: {
+        Args: { p_order_id: number; p_payment_status: "paid" | "unpaid" | "refunded" };
+        Returns: undefined;
+      };
+      admin_restock: {
+        Args: { p_product_id: number; p_supplier_id: number | null; p_quantity: number; p_size: string | null };
         Returns: undefined;
       };
       set_product_sizes: {
@@ -334,5 +403,8 @@ export type Database = {
     CompositeTypes: { [_ in never]: never };
   };
 };
+
+export type OrderStatus = "pending" | "shipped" | "delivered" | "cancelled";
+export type PaymentStatus = "unpaid" | "paid" | "refund_due" | "refunded";
 
 export type Row<T extends keyof Database["public"]["Tables"]> = Database["public"]["Tables"][T]["Row"];

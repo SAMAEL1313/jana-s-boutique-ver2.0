@@ -20,7 +20,7 @@ export default function AuthCard({ title, children }: { title: string; children:
       <ThemeToggle className="absolute top-5 right-5 z-10 bg-surface/80" />
 
       <div
-        className={`card relative m-auto w-full max-w-[420px] bg-surface/95 px-9 py-10 text-ink shadow-2xl backdrop-blur-sm transition-all duration-700 ease-out ${fadeIn ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"}`}
+        className={`card relative m-auto w-full max-w-[420px] bg-surface/95 px-9 py-10 text-ink shadow-2xl backdrop-blur-sm transition-[opacity,transform] duration-700 ease-out ${fadeIn ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"}`}
       >
         <Link href="/" className="mb-6 flex justify-center" aria-label="Back to the shop">
           <Wordmark size="sm" />

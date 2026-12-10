@@ -59,7 +59,7 @@ export default function AdminLayout({ title = "Admin Dashboard", children }: { t
       {/* Top bar */}
       <header className="relative z-40 flex items-center justify-between border-b border-line bg-paper/90 px-4 py-4 backdrop-blur-md md:fixed md:top-0 md:right-0 md:left-60 md:px-8 md:py-5">
         <div>
-          <p className="eyebrow !text-[0.65rem]">Admin</p>
+          <p className="eyebrow">Admin</p>
           <h1 className="font-display text-2xl font-medium">{title}</h1>
         </div>
         <div className="flex items-center gap-4">
@@ -68,7 +68,8 @@ export default function AdminLayout({ title = "Admin Dashboard", children }: { t
         </div>
       </header>
 
-      <main className="w-full px-4 pt-6 pb-16 md:ml-60 md:px-8 md:pt-32">{children}</main>
+      {/* min-w-0 flex-1, not w-full: with the sidebar margin, w-full made the page 15rem wider than the screen. */}
+      <main className="min-w-0 flex-1 px-4 pt-6 pb-16 md:ml-60 md:px-8 md:pt-32">{children}</main>
     </div>
   );
 }

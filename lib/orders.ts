@@ -20,6 +20,11 @@ export function serializeOrder(order: Row<"orders"> & { order_items: Row<"order_
     shippingCost: Number(order.shipping_cost),
     totalAmount: Number(order.total_amount),
     createdAt: new Date(order.purchase_date).toISOString(),
+    status: order.status,
+    statusUpdatedAt: order.status_updated_at ? new Date(order.status_updated_at).toISOString() : null,
+    paymentStatus: order.payment_status,
+    paidAt: order.paid_at ? new Date(order.paid_at).toISOString() : null,
+    paymentReference: order.payment_reference,
     items: order.order_items.map((item) => ({
       id: item.id,
       productId: item.product_id,

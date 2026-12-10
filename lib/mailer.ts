@@ -78,7 +78,12 @@ export function receiptEmail(order: OrderDTO) {
       <p style="font-size: 14px; color: #666;">
         Order ID: <b>${escapeHtml(order.orderNumber)}</b><br>
         Date: ${new Date(order.createdAt).toLocaleString("en-PH")}<br>
-        Payment: ${escapeHtml(order.paymentMethod)}
+        Payment: ${escapeHtml(order.paymentMethod)}${
+          order.paymentReference ? ` (reference no. ${escapeHtml(order.paymentReference)})` : ""
+        }
+      </p>
+      <p style="font-size: 14px; color: #666; line-height: 1.6;">
+        We'll check your payment, then ship your order. You can follow its status in My orders.
       </p>
       <table style="width: 100%; font-size: 14px; color: #444; border-collapse: collapse;">
         ${rows}
