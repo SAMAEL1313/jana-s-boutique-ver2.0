@@ -41,3 +41,25 @@ export function stockWarning(line: CartItem): string | null {
   if (line.quantity <= line.stock) return null;
   return `Only ${line.stock} left${line.size ? ` in size ${line.size}` : " in stock"}`;
 }
+
+export interface CartChange {
+  productId: number;
+  size: string | null;
+  quantity: number;
+  mode: "add" | "set";
+}
+
+/** One bag change from a PATCH body, or an error message. "add" needs at least 1; "set" allows 0 (remove). */
+export function parseCartChange(body: unknown): CartChange | { error: string } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const productId = Number(b.productId);
+  const quantity = Number(b.quantity);
+  const mode = b.mode;
+  if (mode !== "add" && mode !== "set") return { error: "Invalid bag change." };
+  if (!Number.isInteger(productId) || productId < 1) return { error: "Invalid bag change." };
+  if (!Number.isInteger(quantity) || quantity < (mode === "add" ? 1 : 0) || quantity > 999) {
+    return { error: "Invalid quantity." };
+  }
+  const size = typeof b.size === "string" && b.size.trim() ? b.size.trim() : null;
+  return { productId, size, quantity, mode };
+}

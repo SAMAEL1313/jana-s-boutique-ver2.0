@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AiOutlineClose, AiOutlineEdit } from "react-icons/ai";
+import { AiOutlineClose, AiOutlineEdit, AiOutlinePlus } from "react-icons/ai";
 import AdminLayout from "@/components/AdminLayout";
 import Dialog from "@/components/Dialog";
 import Field from "@/components/Field";
 import ProductPhoto from "@/components/ProductPhoto";
+import RestockModal from "@/components/RestockModal";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/fetcher";
 import { CATEGORIES, folderLabel, parseSizes, usualSizes, type SizeRow } from "@/lib/products";
@@ -60,7 +61,9 @@ const readAsDataUrl = (file: File) =>
     reader.readAsDataURL(file);
   });
 
-const th = "px-4 py-3 text-left font-display text-xs font-semibold tracking-[0.2em] text-muted uppercase";
+const th = "px-4 py-3 text-left font-display text-sm font-semibold text-muted";
+const iconButton =
+  "flex cursor-pointer items-center justify-center rounded-sm border border-line p-2 text-ink transition-colors hover:border-gold hover:text-gold focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none";
 
 export default function AdminProducts() {
   const { currentUser } = useAuth();
@@ -73,6 +76,8 @@ export default function AdminProducts() {
   const [notice, setNotice] = useState("");
   /** Shown in the product window when something goes wrong. */
   const [formError, setFormError] = useState("");
+  /** The product being restocked. */
+  const [restocking, setRestocking] = useState<Product | null>(null);
 
   // A failed reload after a save keeps the list already shown; the error only replaces "Loading".
   const loadProducts = async () => {
@@ -88,11 +93,11 @@ export default function AdminProducts() {
 
   // Disable page scrolling while the modal is open
   useEffect(() => {
-    document.body.style.overflow = form ? "hidden" : "auto";
+    document.body.style.overflow = form || restocking ? "hidden" : "auto";
     return () => {
       document.body.style.overflow = "auto";
     };
-  }, [form]);
+  }, [form, restocking]);
 
   const update = (patch: Partial<FormState>) => setForm((prev) => (prev ? { ...prev, ...patch } : prev));
 
@@ -240,13 +245,27 @@ export default function AdminProducts() {
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <button
-                      className="flex cursor-pointer items-center justify-center rounded-sm border border-line p-2 text-ink transition-colors hover:border-gold hover:text-gold"
-                      onClick={() => openForm(toForm(product))}
-                      title="Edit / Delete Product"
-                    >
-                      <AiOutlineEdit size={18} />
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        className={iconButton}
+                        onClick={() => openForm(toForm(product))}
+                        title="Edit / Delete Product"
+                        aria-label={`Edit or delete ${product.name}`}
+                      >
+                        <AiOutlineEdit size={18} />
+                      </button>
+                      <button
+                        className={iconButton}
+                        onClick={() => {
+                          setNotice("");
+                          setRestocking(product);
+                        }}
+                        title="Restock"
+                        aria-label={`Restock ${product.name}`}
+                      >
+                        <AiOutlinePlus size={18} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -265,6 +284,18 @@ export default function AdminProducts() {
           onCancel={() => setForm(null)}
           onSave={save}
           onDelete={form.id !== undefined ? () => remove(form.id!) : undefined}
+        />
+      )}
+
+      {restocking && (
+        <RestockModal
+          product={restocking}
+          onCancel={() => setRestocking(null)}
+          onDone={(updated, message) => {
+            setProducts((prev) => prev && prev.map((p) => (p.id === updated.id ? updated : p)));
+            setRestocking(null);
+            setNotice(message);
+          }}
         />
       )}
     </AdminLayout>

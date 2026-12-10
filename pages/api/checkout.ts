@@ -3,6 +3,7 @@ import { apiHandler, str } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
 import { receiptEmail, sendMail } from "@/lib/mailer";
 import { ORDER_WITH_ITEMS, serializeOrder } from "@/lib/orders";
+import { parsePaymentReference } from "@/lib/orderStatus";
 import { SHIPPING_COST } from "@/lib/products";
 import { parseShippingAddress } from "@/lib/shippingAddress";
 import { supabase, unwrap } from "@/lib/supabase";
@@ -26,6 +27,12 @@ export default apiHandler({
     const paymentMethod = str(b.paymentMethod);
     if (!PAYMENT_METHODS.includes(paymentMethod)) {
       return res.status(400).json({ success: false, message: "Unsupported payment method." });
+    }
+
+    // The admin matches this number with the GCash app before marking the order as paid.
+    const paymentReference = parsePaymentReference(b.paymentReference);
+    if (typeof paymentReference !== "string") {
+      return res.status(400).json({ success: false, message: paymentReference.error });
     }
 
     const requested: { productId: number; quantity: number; size: string | null }[] = Array.isArray(b.items)
@@ -53,6 +60,7 @@ export default apiHandler({
       p_payment_method: paymentMethod,
       p_shipping_cost: SHIPPING_COST,
       p_items: requested.map((i) => ({ product_id: i.productId, quantity: i.quantity, size: i.size })),
+      p_payment_reference: paymentReference,
     });
     if (error) {
       if (error.code === CHECKOUT_ERROR) {

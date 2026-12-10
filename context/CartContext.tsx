@@ -1,12 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { sameLine, withFreshStock, withLine } from "@/lib/cart";
+import { sameLine, withFreshStock, withLine, type CartChange } from "@/lib/cart";
 import { api } from "@/lib/fetcher";
 import type { CartItem, Product } from "@/types";
 
 // Carts used to live in localStorage under this key; they're now saved on the account.
 const LEGACY_STORAGE_KEY = "cart";
-const SAVE_DELAY_MS = 300;
 
 interface CartContextValue {
   cartItems: CartItem[];
@@ -24,6 +23,7 @@ interface CartContextValue {
   addToCart: (product: Product, quantity?: number, size?: string | null, mode?: "add" | "set") => boolean;
   setQuantity: (item: Pick<CartItem, "id" | "size">, quantity: number) => void;
   removeFromCart: (item: Pick<CartItem, "id" | "size">) => void;
+  /** Empties the bag on screen only: checkout has already emptied the saved one. */
   clearCart: () => void;
   /** Fetches the current stock and prices of the bag's lines; quantities are kept. */
   refreshStock: () => void;
@@ -41,11 +41,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   // Bumped by retry() to load the bag again.
   const [attempt, setAttempt] = useState(0);
-  // Set by local edits so loading a bag from the server doesn't save it straight back.
-  const dirty = useRef(false);
-  // Saves run one after another, so an older bag can never reach the server after a newer one.
-  const saving = useRef<Promise<void>>(Promise.resolve());
-  // Whose bag this tab holds now; a save queued for someone else is dropped.
+  // Each change is sent on its own and they run one after another, in order.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  // Changes sent but not answered yet. The server's bag is shown only when this is 0,
+  // so an answer to an older change never undoes a newer one on screen.
+  const pending = useRef(0);
+  // Whose bag this tab holds now; a change queued for someone else is dropped.
   const owner = useRef<number | null>(null);
 
   useEffect(() => {
@@ -58,7 +59,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // Load the signed-in customer's bag; empty it when they sign out.
   useEffect(() => {
-    dirty.current = false;
     setCartItems([]);
     setLoadedFor(null);
     setFailed(false);
@@ -66,8 +66,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (userId === null) return;
 
     let cancelled = false;
-    // After any save still running, so the bag we load includes it.
-    saving.current.then(() => api<{ items: CartItem[] }>("/api/cart")).then((data) => {
+    // After any change still running, so the bag we load includes it.
+    queue.current.then(() => api<{ items: CartItem[] }>("/api/cart")).then((data) => {
       if (cancelled) return;
       if (!data.success) {
         console.error("Failed to load bag:", data.message);
@@ -82,23 +82,49 @@ export function CartProvider({ children }: { children: ReactNode }) {
     };
   }, [userId, attempt]);
 
-  // Save edits to the account shortly after they happen.
+  // Coming back to this tab: show what another tab (or device) changed meanwhile.
   useEffect(() => {
-    if (!dirty.current || userId === null || loadedFor !== userId) return;
-    const timer = setTimeout(() => {
-      dirty.current = false;
-      const items = cartItems
-        .filter((i) => i.quantity > 0)
-        .map((i) => ({ productId: i.id, quantity: i.quantity, size: i.size }));
-      saving.current = saving.current.then(async () => {
-        if (owner.current !== userId) return;
-        const data = await api<{ items: CartItem[] }>("/api/cart", { method: "PUT", body: { items } });
-        if (!data.success) console.error("Failed to save bag:", data.message);
-        else setCartItems((prev) => withFreshStock(prev, data.items));
+    if (userId === null || loadedFor !== userId) return;
+    const reload = () => {
+      if (document.visibilityState !== "visible" || pending.current > 0) return;
+      api<{ items: CartItem[] }>("/api/cart").then((data) => {
+        if (data.success && owner.current === userId && pending.current === 0) setCartItems(data.items);
       });
-    }, SAVE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [cartItems, userId, loadedFor]);
+    };
+    window.addEventListener("focus", reload);
+    document.addEventListener("visibilitychange", reload);
+    return () => {
+      window.removeEventListener("focus", reload);
+      document.removeEventListener("visibilitychange", reload);
+    };
+  }, [userId, loadedFor]);
+
+  /** Saves one line change. The screen already shows it; the server's answer (stock caps, the other tab's lines) replaces it. */
+  const send = (change: CartChange) => {
+    const uid = userId;
+    pending.current += 1;
+    queue.current = queue.current.then(async () => {
+      let refused = false;
+      try {
+        if (owner.current !== uid) return;
+        const data = await api<{ items: CartItem[] }>("/api/cart", { method: "PATCH", body: change });
+        if (owner.current !== uid) return;
+        if (data.success) {
+          if (pending.current === 1) setCartItems(data.items);
+        } else {
+          console.error("Failed to save bag:", data.message);
+          refused = true;
+        }
+      } finally {
+        pending.current -= 1;
+      }
+      // Show the bag as saved, so the screen never claims a change the server refused.
+      if (refused && pending.current === 0) {
+        const data = await api<{ items: CartItem[] }>("/api/cart");
+        if (data.success && owner.current === uid && pending.current === 0) setCartItems(data.items);
+      }
+    });
+  };
 
   const refreshStock = useCallback(() => {
     if (userId === null) return;
@@ -107,26 +133,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   }, [userId]);
 
-  const edit = (update: (prev: CartItem[]) => CartItem[]) => {
-    if (userId === null || loadedFor !== userId) return false;
-    dirty.current = true;
-    setCartItems(update);
+  const loaded = userId !== null && loadedFor === userId;
+
+  const addToCart = (product: Product, quantity = 1, size: string | null = null, mode: "add" | "set" = "add") => {
+    if (!loaded) return false;
+    setCartItems((prev) => withLine(prev, product, size, quantity, mode));
+    send({ productId: product.id, size, quantity, mode });
     return true;
   };
 
-  const addToCart = (product: Product, quantity = 1, size: string | null = null, mode: "add" | "set" = "add") =>
-    edit((prev) => withLine(prev, product, size, quantity, mode));
-
   const setQuantity = (item: Pick<CartItem, "id" | "size">, quantity: number) => {
-    edit((prev) => prev.map((i) => (sameLine(i, item) ? { ...i, quantity } : i)));
+    if (!loaded) return;
+    setCartItems((prev) => prev.map((i) => (sameLine(i, item) ? { ...i, quantity } : i)));
+    send({ productId: item.id, size: item.size, quantity, mode: "set" });
   };
 
   const removeFromCart = (item: Pick<CartItem, "id" | "size">) => {
-    edit((prev) => prev.filter((i) => !sameLine(i, item)));
+    if (!loaded) return;
+    setCartItems((prev) => prev.filter((i) => !sameLine(i, item)));
+    send({ productId: item.id, size: item.size, quantity: 0, mode: "set" });
   };
 
   const clearCart = () => {
-    edit(() => []);
+    setCartItems([]);
   };
 
   return (

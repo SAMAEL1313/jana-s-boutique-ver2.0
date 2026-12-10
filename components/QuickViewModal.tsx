@@ -79,7 +79,7 @@ export default function QuickViewModal({ product, onClose }: Props) {
 
         <div
           // Phones: one column and the whole card scrolls. md and up: side by side, only the description scrolls.
-          className={`card relative flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-y-auto text-ink shadow-2xl transition-all duration-300 md:h-[620px] md:flex-row md:overflow-hidden ${show ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}
+          className={`card relative flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-y-auto text-ink shadow-2xl transition-[opacity,transform] duration-300 md:h-[620px] md:flex-row md:overflow-hidden ${show ? "scale-100 opacity-100" : "scale-95 opacity-0"}`}
         >
           <button
             // p-2.5 around the 24px icon = a 44px tap target; the circle background only shows on phones.

@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/router";
-import { replaySplash } from "@/components/SplashScreen";
 import { api } from "@/lib/fetcher";
 import type { SessionUser } from "@/types";
 
@@ -49,7 +48,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else if (next) {
         router.replace(next);
       } else {
-        replaySplash();
         router.replace("/");
       }
     },

@@ -11,7 +11,7 @@ Next.js 15 (Pages Router) · TypeScript · Tailwind v4 · Supabase (Postgres + S
 
 - All database access is server-side through `lib/supabase.ts`. Its secret key bypasses Row Level Security, so never import it from `components/`, `context/` or other browser code.
 - API routes export `apiHandler({ GET, POST, ... })` from `lib/api.ts`: unknown methods get a 405 and thrown errors become a JSON 500. Wrap queries in `unwrap()`. Responses look like `{ success, message?, ... }`.
-- Rules that must be atomic live in Postgres functions in `supabase/migrations/`: `place_order` (stock check, prices, order insert), `set_cart`, `admin_stats`, `hit_rate_limit`. Change them with a new migration, not in TypeScript.
+- Rules that must be atomic live in Postgres functions and triggers in `supabase/migrations/`: `place_order` (stock check, prices, order insert, sale log), `set_cart_line` (one bag line), `admin_stats`, `hit_rate_limit`, the admin wrappers (`admin_set_order_status`, `admin_cancel_order`, `admin_set_payment_status`, `admin_restock`), and the `orders` triggers (status and payment rules, stock back on cancel). Change them with a new migration, not in TypeScript. Functions raise `JB400`/`JB404`/`JB409`; `sendDbRuleError` in `lib/api.ts` turns those into 400/404/409.
 - Auth is signed cookie sessions (`lib/auth.ts`); bumping `users.session_version` revokes sessions. Protect routes with `requireUser` / `requireAdmin`. The single admin account comes from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`.
 - Validators (`lib/productInput.ts`, `lib/shippingAddress.ts`) return the parsed value or an error-message string.
 - `types/supabase.ts` is maintained by hand to match the migrations.

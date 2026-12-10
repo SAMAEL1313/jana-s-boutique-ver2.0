@@ -6,6 +6,7 @@ import { BsPerson } from "react-icons/bs";
 import AdminLayout from "@/components/AdminLayout";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/fetcher";
+import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/orderStatus";
 import type { CustomerDTO, OrderDTO } from "@/types";
 
 export default function CustomerProfile() {
@@ -62,7 +63,10 @@ export default function CustomerProfile() {
                       <p className="mb-1 text-sm text-muted">
                         Order {order.orderNumber} - Date: {new Date(order.createdAt).toLocaleString()}
                       </p>
-                      <p className="mb-1 text-sm text-muted">Total: ₱{order.totalAmount.toLocaleString()}</p>
+                      <p className="mb-1 text-sm text-muted">
+                        Total: ₱{order.totalAmount.toLocaleString()} · {ORDER_STATUS_LABEL[order.status]} ·{" "}
+                        {PAYMENT_STATUS_LABEL[order.paymentStatus]}
+                      </p>
                     </div>
                   ))}
                 </div>
