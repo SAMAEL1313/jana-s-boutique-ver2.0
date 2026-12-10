@@ -50,6 +50,12 @@ export default function LoginForm({ onSwitchToRegister }: { onSwitchToRegister: 
           onChange={handleChange}
           required
         />
+        {/* Right under the password field, where people look for it when sign-in fails. */}
+        <div className="-mt-2 text-right text-sm">
+          <AuthLink onClick={() => router.push("/forgotpassword")}>
+            Forgot your password?
+          </AuthLink>
+        </div>
         <AuthButton type="submit" disabled={loading}>
           {loading ? "Signing in..." : "Sign In"}
         </AuthButton>
@@ -60,11 +66,7 @@ export default function LoginForm({ onSwitchToRegister }: { onSwitchToRegister: 
       <p className="mt-[15px] text-center text-sm text-muted">
         Don&apos;t have an account yet? <AuthLink onClick={onSwitchToRegister}>Sign up</AuthLink>
         <br />
-        <span className="mt-1 inline-block text-xs">
-          <AuthLink onClick={() => router.push("/forgotpassword")}>Forgot your password?</AuthLink>
-        </span>
-        <br />
-        <span className="mt-1 inline-block text-xs">
+        <span className="mt-1 inline-block">
           <AuthLink onClick={() => router.push("/adminlogin")}>Login as Admin</AuthLink>
         </span>
       </p>

@@ -63,7 +63,7 @@ export function AuthMessage({ children, ok }: { children: ReactNode; ok?: boolea
 
 export function AuthLink({ children, ...props }: ComponentProps<"button">) {
   return (
-    <button type="button" {...props} className="cursor-pointer text-accent underline-offset-4 hover:underline">
+    <button type="button" {...props} className="cursor-pointer rounded-sm text-accent underline-offset-4 hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none">
       {children}
     </button>
   );

@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { AiOutlineHome } from "react-icons/ai";
+import { AiOutlineClose, AiOutlineHome } from "react-icons/ai";
 import Dialog from "@/components/Dialog";
 import Field from "@/components/Field";
 import ProductPhoto from "@/components/ProductPhoto";
@@ -10,6 +10,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import AccountMenu from "@/components/AccountMenu";
 import { stockWarning } from "@/lib/cart";
 import { api } from "@/lib/fetcher";
 import { signInPath } from "@/lib/nextPath";
@@ -36,7 +37,7 @@ const legacySavedInfoKey = (email: string) => `savedCheckoutInfo_${email}`;
 
 export default function Checkout() {
   const router = useRouter();
-  const { cartItems, clearCart, refreshStock } = useCart();
+  const { cartItems, clearCart, refreshStock, removeFromCart } = useCart();
   const { currentUser, loading: authLoading } = useAuth();
 
   const [info, setInfo] = useState<ShippingInfo>(emptyInfo);
@@ -144,8 +145,10 @@ export default function Checkout() {
             <span className="font-display text-sm tracking-[0.2em] uppercase">Shop</span>
           </Link>
           <Wordmark size="sm" />
-          <div className="flex w-36 justify-end">
+          <div className="flex w-36 items-center justify-end gap-5">
             <ThemeToggle />
+            {/* No bag item here: the bag is the order summary on this page. */}
+            <AccountMenu />
           </div>
         </div>
       </header>
@@ -251,7 +254,19 @@ export default function Checkout() {
                       </p>
                     </div>
                   </div>
-                  <span>₱{(item.price * item.quantity).toLocaleString()}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="whitespace-nowrap">₱{(item.price * item.quantity).toLocaleString()}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeFromCart(item)}
+                      disabled={isProcessing}
+                      aria-label={`Remove ${item.name}${item.size ? ` (${item.size})` : ""} from your order`}
+                      title="Remove"
+                      className="cursor-pointer rounded-sm p-1.5 text-muted transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <AiOutlineClose size={16} />
+                    </button>
+                  </div>
                 </div>
               ))}
 
