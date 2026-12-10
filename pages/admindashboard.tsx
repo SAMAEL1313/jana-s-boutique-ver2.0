@@ -1,12 +1,23 @@
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import AdminLayout from "@/components/AdminLayout";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/fetcher";
+
+interface LowStockItem {
+  productId: number;
+  name: string;
+  size: string | null;
+  stock: number;
+  reorderLevel: number;
+}
 
 interface Stats {
   totalProducts: number;
   totalOrders: number;
   totalEarnings: number;
+  /** Active products and sizes below their low-stock level, lowest first. */
+  lowStock: LowStockItem[];
 }
 
 export default function AdminDashboard() {
@@ -47,6 +58,37 @@ export default function AdminDashboard() {
             </div>
           ))}
         </div>
+      )}
+
+      {stats && (
+        <section aria-labelledby="low-stock-heading" className="card p-6 md:p-8">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="low-stock-heading" className="font-display text-2xl font-medium">
+              Low stock
+            </h2>
+            <Link href="/admin/products" className="text-sm text-muted underline-offset-4 hover:text-gold hover:underline">
+              Restock in Products
+            </Link>
+          </div>
+          {stats.lowStock.length === 0 ? (
+            <p className="text-muted">Nothing is below its low-stock level.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {stats.lowStock.map((item) => (
+                <li key={`${item.productId}-${item.size ?? ""}`} className="flex flex-wrap items-baseline justify-between gap-2 py-3">
+                  <span>
+                    {item.name}
+                    {item.size && <span className="text-muted"> · {item.size}</span>}
+                  </span>
+                  <span className={item.stock === 0 ? "font-semibold text-accent" : "text-ink"}>
+                    {item.stock === 0 ? "Sold out" : `${item.stock} left`}
+                    <span className="text-muted"> (alert below {item.reorderLevel})</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
     </AdminLayout>
   );

@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import { AiOutlineClose, AiOutlineEdit, AiOutlinePlus } from "react-icons/ai";
+import { useEffect, useState } from "react";
+import { AiOutlineClose, AiOutlineEdit, AiOutlineEye, AiOutlineEyeInvisible, AiOutlinePlus } from "react-icons/ai";
 import AdminLayout from "@/components/AdminLayout";
 import Dialog from "@/components/Dialog";
 import Field from "@/components/Field";
@@ -21,6 +20,8 @@ interface FormState {
   category: Category | "";
   subcategory: string | null;
   stock: string;
+  /** Low-stock level; empty means the default of 5 */
+  reorderLevel: string;
   imageUrl: string | null;
   /** New image as a data URL, if one was chosen */
   image: string | null;
@@ -35,6 +36,7 @@ const emptyForm: FormState = {
   category: "",
   subcategory: null,
   stock: "",
+  reorderLevel: "5",
   imageUrl: null,
   image: null,
 };
@@ -49,6 +51,7 @@ const toForm = (p: Product): FormState => ({
   category: p.category,
   subcategory: p.subcategory,
   stock: String(p.stock),
+  reorderLevel: String(p.reorderLevel),
   imageUrl: p.imageUrl,
   image: null,
 });
@@ -61,6 +64,8 @@ const readAsDataUrl = (file: File) =>
     reader.readAsDataURL(file);
   });
 
+const PAGE_SIZE = 20;
+
 const th = "px-4 py-3 text-left font-display text-sm font-semibold text-muted";
 const iconButton =
   "flex cursor-pointer items-center justify-center rounded-sm border border-line p-2 text-ink transition-colors hover:border-gold hover:text-gold focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none";
@@ -72,16 +77,18 @@ export default function AdminProducts() {
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  /** Shown on the page after a save or delete. */
+  /** Shown on the page after a save, restock, hide or show. */
   const [notice, setNotice] = useState("");
   /** Shown in the product window when something goes wrong. */
   const [formError, setFormError] = useState("");
   /** The product being restocked. */
   const [restocking, setRestocking] = useState<Product | null>(null);
+  const [page, setPage] = useState(0);
 
   // A failed reload after a save keeps the list already shown; the error only replaces "Loading".
   const loadProducts = async () => {
-    const data = await api<{ products: Product[] }>("/api/products");
+    // all=1: hidden products are listed too, so they can be shown again.
+    const data = await api<{ products: Product[] }>("/api/products?all=1");
     if (data.success) setProducts(data.products);
     else console.error("Error fetching products:", data.message);
     setFailed(!data.success);
@@ -133,6 +140,7 @@ export default function AdminProducts() {
         category: form.category,
         subcategory: form.subcategory,
         stock: form.stock === "" ? 0 : Number(form.stock),
+        reorderLevel: form.reorderLevel,
         imageUrl: form.imageUrl,
         image: form.image,
       },
@@ -148,18 +156,17 @@ export default function AdminProducts() {
     }
   };
 
-  // Asked for in the product window first (ProductModal), so no confirm() here.
-  const remove = async (id: number) => {
-    setFormError("");
+  // Hidden products leave the store but keep their order and stock history. Showing one again undoes it.
+  const setActive = async (product: Product, isActive: boolean) => {
+    setNotice("");
     setSaving(true);
-    const data = await api(`/api/products/${id}`, { method: "DELETE" });
+    const data = await api<{ product: Product }>(`/api/products/${product.id}`, { method: "PATCH", body: { isActive } });
     setSaving(false);
     if (data.success) {
-      setNotice("Product deleted.");
-      setProducts((prev) => prev && prev.filter((p) => p.id !== id));
-      setForm(null);
+      setProducts((prev) => prev && prev.map((p) => (p.id === product.id ? data.product : p)));
+      setNotice(isActive ? `${product.name} is back in the store.` : `${product.name} is hidden from the store.`);
     } else {
-      setFormError(`Delete failed: ${data.message}`);
+      setNotice(`${isActive ? "Show" : "Hide"} failed: ${data.message}`);
     }
   };
 
@@ -170,6 +177,9 @@ export default function AdminProducts() {
       p.overview?.toLowerCase().includes(term) ||
       p.folder.toLowerCase().includes(term)
   );
+  const pageCount = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pageProducts = filteredProducts.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   return (
     <AdminLayout title="Products">
@@ -195,7 +205,10 @@ export default function AdminProducts() {
           aria-label="Search products"
           placeholder="Search products..."
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setPage(0);
+          }}
           className="input-field max-w-xs"
         />
       </div>
@@ -229,16 +242,23 @@ export default function AdminProducts() {
                 </td>
               </tr>
             ) : (
-              filteredProducts.map((product) => (
-                <tr key={product.id} className="hover:bg-surface-2">
+              pageProducts.map((product) => (
+                <tr key={product.id} className={`hover:bg-surface-2 ${product.isActive ? "" : "text-muted"}`}>
                   <td className="px-4 py-3">{product.id}</td>
-                  <td className="px-4 py-3">{product.name}</td>
+                  <td className="px-4 py-3">
+                    {product.name}
+                    {!product.isActive && (
+                      <span className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-xs whitespace-nowrap">Hidden</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">₱{product.price.toLocaleString()}</td>
                   <td className="px-4 py-3">
                     <div className="line-clamp-2 max-w-xs">{product.overview}</div>
                   </td>
                   <td className="px-4 py-3">{product.folder}</td>
-                  <td className="px-4 py-3">{product.stock}</td>
+                  <td className={`px-4 py-3 ${product.isActive && product.stock < product.reorderLevel ? "font-semibold text-accent" : ""}`}>
+                    {product.stock}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="relative h-12 w-12">
                       <ProductPhoto src={product.imageUrl} alt={product.name} fill sizes="48px" className="object-cover" />
@@ -249,8 +269,8 @@ export default function AdminProducts() {
                       <button
                         className={iconButton}
                         onClick={() => openForm(toForm(product))}
-                        title="Edit / Delete Product"
-                        aria-label={`Edit or delete ${product.name}`}
+                        title="Edit product"
+                        aria-label={`Edit ${product.name}`}
                       >
                         <AiOutlineEdit size={18} />
                       </button>
@@ -265,6 +285,15 @@ export default function AdminProducts() {
                       >
                         <AiOutlinePlus size={18} />
                       </button>
+                      <button
+                        className={iconButton}
+                        onClick={() => setActive(product, !product.isActive)}
+                        disabled={saving}
+                        title={product.isActive ? "Hide from the store" : "Show in the store"}
+                        aria-label={product.isActive ? `Hide ${product.name} from the store` : `Show ${product.name} in the store`}
+                      >
+                        {product.isActive ? <AiOutlineEyeInvisible size={18} /> : <AiOutlineEye size={18} />}
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -273,6 +302,20 @@ export default function AdminProducts() {
           </tbody>
         </table>
       </div>
+
+      {pageCount > 1 && (
+        <nav aria-label="Product pages" className="mt-4 flex items-center justify-end gap-3 text-sm">
+          <button className="btn-outline !px-3 !py-2" onClick={() => setPage(currentPage - 1)} disabled={currentPage === 0}>
+            Previous
+          </button>
+          <span className="text-muted">
+            Page {currentPage + 1} of {pageCount}
+          </span>
+          <button className="btn-outline !px-3 !py-2" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= pageCount - 1}>
+            Next
+          </button>
+        </nav>
+      )}
 
       {form && (
         <ProductModal
@@ -283,7 +326,6 @@ export default function AdminProducts() {
           onImage={handleImage}
           onCancel={() => setForm(null)}
           onSave={save}
-          onDelete={form.id !== undefined ? () => remove(form.id!) : undefined}
         />
       )}
 
@@ -311,20 +353,12 @@ interface ModalProps {
   onImage: (file: File | undefined) => void;
   onCancel: () => void;
   onSave: () => void;
-  onDelete?: () => void;
 }
 
-function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave, onDelete }: ModalProps) {
+function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave }: ModalProps) {
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [expanded, setExpanded] = useState<Category | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const deleteRef = useRef<HTMLButtonElement>(null);
-
-  // "Keep it" disappears when the question closes: put focus back on Delete instead of losing it.
-  const keepProduct = () => {
-    flushSync(() => setConfirmingDelete(false));
-    deleteRef.current?.focus();
-  };
+  const isEdit = form.id !== undefined;
 
   const pick = (category: Category, subcategory: string | null) => {
     onChange({ category, subcategory });
@@ -341,11 +375,8 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
     onChange({ sizes: form.sizes.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
 
   return (
-    // Escape closes the category list or the delete question if one is open; otherwise it discards the form, like Cancel.
-    <Dialog
-      label={onDelete ? "Edit product" : "Add product"}
-      onClose={() => (categoryOpen ? setCategoryOpen(false) : confirmingDelete ? keepProduct() : onCancel())}
-    >
+    // Escape closes the category list if it is open; otherwise it discards the form, like Cancel.
+    <Dialog label={isEdit ? "Edit product" : "Add product"} onClose={() => (categoryOpen ? setCategoryOpen(false) : onCancel())}>
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
         {/* The close button sits outside the scrolling panel, so it stays in the corner however far down you scroll. */}
         <div className="relative">
@@ -359,7 +390,7 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
             <AiOutlineClose size={22} />
           </button>
         <div className="card custom-scrollbar flex max-h-[90vh] w-[26rem] max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto p-7 text-ink shadow-2xl">
-          <h2 className="mb-1 pr-8 font-display text-3xl font-medium">{onDelete ? "Edit / Delete Product" : "Add Product"}</h2>
+          <h2 className="mb-1 pr-8 font-display text-3xl font-medium">{isEdit ? "Edit Product" : "Add Product"}</h2>
 
           <Field label="Product name" value={form.name} onChange={(e) => onChange({ name: e.target.value })} />
           <Field label="Price (₱)" type="number" min="0" value={form.price} onChange={(e) => onChange({ price: e.target.value })} />
@@ -492,6 +523,14 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
           ) : (
             <p className="text-sm text-muted">Total stock: {totalStock} (sum of sizes)</p>
           )}
+          <Field
+            label="Low-stock alert below (units)"
+            type="number"
+            min="0"
+            step="1"
+            value={form.reorderLevel}
+            onChange={(e) => onChange({ reorderLevel: e.target.value })}
+          />
 
           {error && (
             <p role="alert" className="rounded-md border border-l-4 border-accent bg-accent/10 px-3 py-2 text-sm font-semibold text-accent">
@@ -499,46 +538,14 @@ function ProductModal({ form, saving, error, onChange, onImage, onCancel, onSave
             </p>
           )}
 
-          {confirmingDelete && onDelete ? (
-            <div className="mt-2 flex flex-col gap-3">
-              <p className="font-semibold">Delete this product? This can&apos;t be undone.</p>
-              <div className="flex flex-wrap justify-between gap-2">
-                <button className="btn-outline" onClick={keepProduct} disabled={saving} autoFocus>
-                  Keep it
-                </button>
-                <button className="btn-outline !border-accent !text-accent" onClick={onDelete} disabled={saving}>
-                  {saving ? "Deleting..." : "Yes, delete"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="mt-2 flex flex-wrap justify-between gap-2">
-              <button
-                className="btn-outline"
-                onClick={onCancel}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-              {onDelete && (
-                <button
-                  ref={deleteRef}
-                  className="btn-outline !border-accent !text-accent"
-                  onClick={() => setConfirmingDelete(true)}
-                  disabled={saving}
-                >
-                  Delete
-                </button>
-              )}
-              <button
-                className="btn"
-                onClick={onSave}
-                disabled={saving}
-              >
-                {saving ? "Saving..." : onDelete ? "Save" : "Add"}
-              </button>
-            </div>
-          )}
+          <div className="mt-2 flex flex-wrap justify-between gap-2">
+            <button className="btn-outline" onClick={onCancel} disabled={saving}>
+              Cancel
+            </button>
+            <button className="btn" onClick={onSave} disabled={saving}>
+              {saving ? "Saving..." : isEdit ? "Save" : "Add"}
+            </button>
+          </div>
         </div>
         </div>
       </div>

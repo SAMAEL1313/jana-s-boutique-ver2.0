@@ -13,7 +13,7 @@ export interface Limit {
 /** Limits per action. Each attempt counts against every key listed for it. */
 export const limits = {
   // Per account: stops password guessing. Cleared on a successful login.
-  loginEmail: (email: string): Limit => ({ key: `login:email:${email}`, limit: 5, windowSeconds: 15 * MINUTE }),
+  loginEmail: (email: string): Limit => ({ key: `login:email:${email}`, limit: 5, windowSeconds: MINUTE }),
   // Per network: stops one source trying many accounts.
   loginIp: (ip: string): Limit => ({ key: `login:ip:${ip}`, limit: 30, windowSeconds: 15 * MINUTE }),
   registerIp: (ip: string): Limit => ({ key: `register:ip:${ip}`, limit: 10, windowSeconds: HOUR }),

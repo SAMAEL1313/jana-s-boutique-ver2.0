@@ -42,9 +42,9 @@ export function parseProductInput(body: unknown): ProductInput | string {
   const stock = sizes.length ? sizes.reduce((sum, s) => sum + s.stock, 0) : Number(b.stock ?? 0);
   if (!Number.isInteger(stock) || stock < 0) return "Stock must be a non-negative whole number.";
 
-  // Still written for app versions that read size prices from features; the app now uses product_sizes.
-  const priced = sizes.filter((s) => s.price !== null);
-  const features = priced.length ? Object.fromEntries(priced.map((s) => [s.size, s.price])) : null;
+  // Empty means the default of 5 (the same "under 5" rule as the low-stock report).
+  const reorderLevel = b.reorderLevel == null || b.reorderLevel === "" ? 5 : Number(b.reorderLevel);
+  if (!Number.isInteger(reorderLevel) || reorderLevel < 0) return "Low-stock level must be a whole number of 0 or more.";
 
   let image: ParsedImage | null = null;
   if (typeof b.image === "string" && b.image) {
@@ -64,7 +64,7 @@ export function parseProductInput(body: unknown): ProductInput | string {
       stock,
       overview: str(b.overview) || null,
       styling_tip: str(b.stylingTip) || null,
-      features,
+      reorder_level: reorderLevel,
       image_url: str(b.imageUrl) || null,
     },
     sizes,

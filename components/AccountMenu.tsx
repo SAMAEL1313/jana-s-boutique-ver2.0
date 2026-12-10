@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { FaChevronDown, FaUserCircle } from "react-icons/fa";
+import { BsPerson } from "react-icons/bs";
+import { FaChevronDown } from "react-icons/fa";
 import { useAuth } from "@/context/AuthContext";
 import { signInPath } from "@/lib/nextPath";
 import { useDismiss } from "@/lib/useDismiss";
@@ -28,13 +29,16 @@ export default function AccountMenu({ onOpenBag }: Props) {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen(!open)}
-        // after: an invisible 13px ring makes the tap target ~44px tall without changing the layout.
-        className="relative flex cursor-pointer items-center gap-1 text-ink transition-colors after:absolute after:-inset-[13px] after:content-[''] hover:text-gold"
+        // after: an invisible 4px ring makes the 36px circle a ~44px tap target without changing the layout.
+        className="group relative flex cursor-pointer items-center gap-1 text-ink transition-colors after:absolute after:-inset-1 after:content-[''] hover:text-gold"
         aria-label="Account menu"
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <FaUserCircle size={22} />
+        {/* Round outline like the dark mode button next to it. */}
+        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-line transition-colors group-hover:border-gold">
+          <BsPerson size={18} />
+        </span>
         <FaChevronDown size={9} className={`transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       </button>
 

@@ -52,7 +52,7 @@ begin
     or not exists (select 1 from public.stock_movements where product_id = v_bag and reason = 'cancel' and quantity = 1 and size is null) then
     raise exception 'FAIL: the returned stock should be logged with reason cancel and its size';
   end if;
-  if (select coalesce(sum(quantity), 0) from public.stock_movements where product_id in (v_top, v_bag)) <> 0 then
+  if (select coalesce(sum(quantity), 0) from public.stock_movements where product_id in (v_top, v_bag) and reason in ('sale', 'cancel')) <> 0 then
     raise exception 'FAIL: a sale and its cancel should add up to no change';
   end if;
   raise notice 'PASS: cancelling returns stock per size and without size, and logs it (test 18)';

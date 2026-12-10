@@ -184,7 +184,7 @@ describe("POST /api/admin/restock", () => {
   it("restocks one size with a supplier and returns the product", async () => {
     mocks.from.mockImplementation(() =>
       query({
-        data: { id: 4, name: "Top", category: "tops", subcategory: null, price: 1000, stock: 9, overview: null, styling_tip: null, image_url: null, features: null, product_sizes: [] },
+        data: { id: 4, name: "Top", category: "tops", subcategory: null, price: 1000, stock: 9, overview: null, styling_tip: null, image_url: null, is_active: true, reorder_level: 5, product_sizes: [] },
         error: null,
       })
     );

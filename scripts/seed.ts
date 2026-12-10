@@ -13,8 +13,8 @@ const products = [
   { name: "Cora Sandals", category: "shoes", subcategory: "sandals", price: 2190, stock: 9, overview: "Lightweight leather sandals for effortless warm-weather styling.", image_url: "/images/shoesfeatured.jpg" },
   { name: "Elysian Gold Necklace", category: "accessories", subcategory: "necklace", price: 1290, stock: 15, overview: "Timeless jewelry detailing to finish your signature look.", image_url: "/images/accessoriesfeatured.jpg" },
   { name: "Mira Statement Earrings", category: "accessories", subcategory: "earrings", price: 990, stock: 20, overview: "A subtle gleam for elevated outfits and gallery nights.", image_url: "/images/accessoriesfeatured.jpg" },
-  { name: "Noor Perfume", category: "perfumes", subcategory: null, price: 1890, stock: 14, overview: "A warm floral signature with soft amber undertones.", image_url: "/images/perfumefeatured.jpg", features: { "50ml": 1890, "100ml": 2990 } },
-  { name: "Aster Perfume", category: "perfumes", subcategory: null, price: 1990, stock: 11, overview: "Fresh, layered notes crafted for graceful everyday wear.", image_url: "/images/perfumefeatured.jpg", features: { "50ml": 1990, "100ml": 3190 } },
+  { name: "Noor Perfume", category: "perfumes", subcategory: null, price: 1890, stock: 14, overview: "A warm floral signature with soft amber undertones.", image_url: "/images/perfumefeatured.jpg", sizePrices: { "50ml": 1890, "100ml": 2990 } },
+  { name: "Aster Perfume", category: "perfumes", subcategory: null, price: 1990, stock: 11, overview: "Fresh, layered notes crafted for graceful everyday wear.", image_url: "/images/perfumefeatured.jpg", sizePrices: { "50ml": 1990, "100ml": 3190 } },
 ];
 
 async function main() {
@@ -22,11 +22,17 @@ async function main() {
   const { count, error } = await supabase.from("products").select("*", { count: "exact", head: true });
   if (error) throw error;
   if (count === 0) {
-    const rows = unwrap(await supabase.from("products").insert(products).select("id, name"));
+    // Stock 0 here: set_product_sizes sets it and logs the opening stock in stock_movements.
+    const rows = unwrap(
+      await supabase
+        .from("products")
+        .insert(products.map(({ sizePrices: _sizePrices, ...p }) => ({ ...p, stock: 0 })))
+        .select("id, name")
+    );
     // Each product gets its usual sizes (perfumes: their priced sizes) with the stock split evenly.
     for (const { id, name } of rows) {
       const product = products.find((p) => p.name === name)!;
-      const priced = Object.entries(product.features ?? {});
+      const priced = Object.entries(product.sizePrices ?? {});
       const names = priced.length ? priced.map(([size]) => size) : usualSizes(product);
       const sizes = names.map((size, n) => ({
         size,

@@ -49,6 +49,14 @@ Add a new file in `supabase/migrations/` named `<YYYYMMDDHHMMSS>_<change>.sql` a
 
 ## Email
 
-Order receipts and password-reset links are sent through Gmail using `GMAIL_USER` and a Gmail [app password](https://support.google.com/accounts/answer/185833) in `GMAIL_PASS`. If these aren't set, checkout still works (the receipt is skipped and logged), but "forgot password" returns an error.
+Order receipts and password-reset links are sent through Gmail using `GMAIL_USER` and a Gmail [app password](https://support.google.com/accounts/answer/185833) in `GMAIL_PASS`. If these aren't set, checkout still works (the receipt is skipped and logged), but "forgot password" says the email couldn't be sent, and the real reason is written to the server log.
+
+## Google sign-in
+
+Create an OAuth client (type *Web application*) in Google Cloud → APIs & Services → Credentials, add `<APP_URL>/api/auth/google/callback` as an authorized redirect URI, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Without them the "Continue with Google" button shows a "not set up yet" message. A Google sign-in with the same email as an existing account signs into that account.
+
+## Backups and CI
+
+`.github/workflows/ci.yml` runs on every pull request: typecheck, lint, tests, and every migration and check on an empty Postgres (`supabase/ci/run.sh`). `.github/workflows/backup.yml` dumps the database every night as a private artifact kept for 7 days; it needs the repository secret `SUPABASE_DB_URL` (Supabase → Connect → Session pooler). To restore, download the artifact and run `psql "<connection string>" -f backup.sql`.
 
 See [`CLAUDE.md`](CLAUDE.md) for architecture notes, conventions and the AI agent workflow (`.claude/` holds its hooks, subagents and skills).

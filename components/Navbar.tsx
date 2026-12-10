@@ -14,6 +14,9 @@ const linkClass = "link-underline transition-colors hover:text-gold";
 const iconClass = "cursor-pointer text-ink transition-colors hover:text-gold";
 // An invisible 13px ring around a small icon button: a ~44px tap target without changing the layout.
 const tapTarget = "relative after:absolute after:-inset-[13px] after:content-['']";
+/** Round outlined icon button, matching the dark mode button. after: widens the tap target to ~44px. */
+const roundIcon =
+  "relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-line text-ink transition-colors after:absolute after:-inset-1 after:content-[''] hover:border-gold hover:text-gold";
 
 interface NavLink {
   href: string;
@@ -175,7 +178,7 @@ export default function Navbar() {
 
       {/* Main bar */}
       <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 py-4">
-        <div className="flex w-32 items-center gap-5">
+        <div className="flex w-40 items-center gap-3">
           <button
             type="button"
             className={`${tapTarget} cursor-pointer lg:hidden`}
@@ -186,8 +189,8 @@ export default function Navbar() {
           >
             {isMenuOpen ? <FaTimes size={18} className={iconClass} /> : <FaBars size={18} className={iconClass} />}
           </button>
-          <button type="button" className={`${tapTarget} cursor-pointer`} onClick={() => setIsSearchOpen(true)} aria-label="Search">
-            <FaSearch size={18} className={iconClass} />
+          <button type="button" className={roundIcon} onClick={() => setIsSearchOpen(true)} aria-label="Search">
+            <FaSearch size={15} />
           </button>
         </div>
 
@@ -204,16 +207,12 @@ export default function Navbar() {
           )}
         </div>
 
-        <div className="flex w-32 items-center justify-end gap-5">
+        <div className="flex w-40 items-center justify-end gap-3">
           <ThemeToggle />
           <AccountMenu onOpenBag={() => setIsCartOpen(true)} />
           {!isAdmin && (
-            <button
-              className={`${tapTarget} cursor-pointer`}
-              onClick={() => setIsCartOpen(true)}
-              aria-label="Open cart"
-            >
-              <FaShoppingBag size={20} className={iconClass} />
+            <button className={roundIcon} onClick={() => setIsCartOpen(true)} aria-label="Open cart">
+              <FaShoppingBag size={16} />
               {cartItems.length > 0 && (
                 <span className="absolute -top-2 -right-2.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-xs text-accent-ink">
                   {cartItems.length}

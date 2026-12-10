@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { label: "Orders", path: "/admin/orders" },
   { label: "Products", path: "/admin/products" },
   { label: "Customers", path: "/admin/customers" },
+  { label: "Activity", path: "/admin/activity" },
 ];
 
 /**

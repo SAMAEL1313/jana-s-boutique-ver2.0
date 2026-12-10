@@ -10,6 +10,8 @@ const line = (patch: Partial<CartItem>): CartItem => ({
   folder: "Tops",
   price: 1490,
   stock: 5,
+  isActive: true,
+  reorderLevel: 5,
   overview: null,
   sizes: [],
   stylingTip: null,

@@ -4,6 +4,7 @@ import Dialog from "@/components/Dialog";
 import ProductPhoto from "@/components/ProductPhoto";
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/fetcher";
+import { DEFAULT_PAGE_SIZE, pageCount } from "@/lib/paging";
 import {
   canCancel,
   forwardBlocked,
@@ -49,17 +50,23 @@ export default function AdminOrders() {
   /** A refused change, shown in that order's row below its buttons. */
   const [rowError, setRowError] = useState<{ id: number; message: string } | null>(null);
   const [cancelling, setCancelling] = useState<OrderDTO | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     if (!currentUser?.isAdmin) return;
-    api<{ orders: OrderDTO[] }>("/api/orders").then((data) => {
-      if (data.success) setOrders(data.orders);
-      else {
+    setOrders(null);
+    api<{ orders: OrderDTO[]; total: number }>(`/api/orders?page=${page}&pageSize=${DEFAULT_PAGE_SIZE}`).then((data) => {
+      if (data.success) {
+        setOrders(data.orders);
+        setTotal(data.total);
+      } else {
         console.error("Error fetching orders:", data.message);
         setFailed(true);
       }
     });
-  }, [currentUser]);
+  }, [currentUser, page]);
+  const pages = pageCount(total, DEFAULT_PAGE_SIZE);
 
   /** Sends one change and puts the order the server returns in its row. */
   const change = async (id: number, url: string, method: string, body?: object) => {
@@ -232,6 +239,20 @@ export default function AdminOrders() {
           </tbody>
         </table>
       </div>
+
+      {pages > 1 && (
+        <nav aria-label="Order pages" className="mt-4 flex items-center justify-end gap-3 text-sm">
+          <button className={smallButton} onClick={() => setPage(page - 1)} disabled={page === 1 || !orders}>
+            Previous
+          </button>
+          <span className="text-muted">
+            Page {page} of {pages} · {total} orders
+          </span>
+          <button className={smallButton} onClick={() => setPage(page + 1)} disabled={page >= pages || !orders}>
+            Next
+          </button>
+        </nav>
+      )}
 
       {cancelling && (
         <Dialog label={`Cancel order ${cancelling.orderNumber}`} onClose={() => busyId === null && setCancelling(null)}>

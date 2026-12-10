@@ -26,6 +26,10 @@ export interface Product {
   sizes: ProductSize[];
   stylingTip: string | null;
   imageUrl: string | null;
+  /** false: hidden from the store by the admin (kept for order and stock history). */
+  isActive: boolean;
+  /** The dashboard lists the product (or a size) when its stock is below this. */
+  reorderLevel: number;
 }
 
 // A type, not an interface, so it can be sent to Postgres as Json.

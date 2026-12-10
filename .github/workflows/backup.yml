@@ -1,0 +1,30 @@
+# Nightly database backup, kept as a private workflow artifact for 7 days.
+# Needs the repository secret SUPABASE_DB_URL (Supabase > Connect > Session pooler connection string).
+# Restore: download the artifact, then  psql "<connection string>" -f backup.sql
+name: Database backup
+
+on:
+  schedule:
+    - cron: "23 18 * * *" # 2:23 AM Manila time
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::The SUPABASE_DB_URL secret is not set."
+            exit 1
+          fi
+          docker run --rm -e DB_URL="$SUPABASE_DB_URL" -v "$PWD:/out" postgres:17 \
+            sh -c 'pg_dump "$DB_URL" --schema=public --no-owner --no-privileges -f /out/backup.sql'
+          ls -l backup.sql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: backup.sql
+          retention-days: 7

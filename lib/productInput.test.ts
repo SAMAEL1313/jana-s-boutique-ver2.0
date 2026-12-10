@@ -54,8 +54,6 @@ describe("parseProductInput", () => {
       { size: "Large", price: 1690, stock: 3 },
     ]);
     expect(result.data.stock).toBe(7);
-    // Kept for app versions that still read size prices from features.
-    expect(result.data.features).toEqual({ Large: 1690 });
   });
 
   // The admin form sends [] when every size row was removed: the single stock field counts then.
@@ -65,7 +63,17 @@ describe("parseProductInput", () => {
       if (typeof result === "string") throw new Error(result);
       expect(result.sizes).toEqual([]);
       expect(result.data.stock).toBe(3);
-      expect(result.data.features).toBeNull();
+    }
+  });
+
+  it("reads the low-stock level, defaulting to 5", () => {
+    for (const [value, expected] of [[undefined, 5], ["", 5], ["0", 0], [8, 8]] as const) {
+      const result = parseProductInput({ ...base, reorderLevel: value });
+      if (typeof result === "string") throw new Error(result);
+      expect(result.data.reorder_level).toBe(expected);
+    }
+    for (const bad of ["-1", "2.5", "abc"]) {
+      expect(parseProductInput({ ...base, reorderLevel: bad })).toBe("Low-stock level must be a whole number of 0 or more.");
     }
   });
 

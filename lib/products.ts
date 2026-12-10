@@ -133,6 +133,8 @@ export function serializeProduct(row: ProductRow): Product {
     sizes,
     stylingTip: row.styling_tip,
     imageUrl: row.image_url,
+    isActive: row.is_active,
+    reorderLevel: row.reorder_level,
   };
 }
 

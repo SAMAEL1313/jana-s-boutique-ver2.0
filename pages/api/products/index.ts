@@ -11,8 +11,12 @@ export default apiHandler({
   async GET(req, res) {
     const category = str(req.query.category).toLowerCase();
     const subcategory = str(req.query.subcategory).toLowerCase();
+    // ?all=1 (admin only) includes hidden products; the store only shows active ones.
+    const all = req.query.all === "1";
+    if (all && !(await requireAdmin(req, res))) return;
 
     let query = supabase.from("products").select(PRODUCT_WITH_SIZES);
+    if (!all) query = query.eq("is_active", true);
     if (category) query = query.eq("category", category);
     if (subcategory) query = query.eq("subcategory", subcategory);
     const rows = unwrap(await query.order("id", { ascending: true }));
@@ -28,7 +32,8 @@ export default apiHandler({
       return res.status(400).json({ success: false, message: input });
     }
 
-    const { id } = unwrap(await supabase.from("products").insert(input.data).select("id").single());
+    // Saved with stock 0; set_product_sizes then sets it and logs the opening stock in stock_movements.
+    const { id } = unwrap(await supabase.from("products").insert({ ...input.data, stock: 0 }).select("id").single());
     try {
       unwrap(await supabase.rpc("set_product_sizes", { p_product_id: id, p_sizes: input.sizes, p_stock: input.data.stock ?? 0 }));
       if (input.image) {

@@ -14,7 +14,9 @@ export type Database = {
           first_name: string;
           last_name: string;
           email: string;
-          password_hash: string;
+          /** null for accounts created with Google sign-in */
+          password_hash: string | null;
+          google_sub: string | null;
           is_admin: boolean;
           reset_token_hash: string | null;
           reset_token_expires: string | null;
@@ -28,7 +30,8 @@ export type Database = {
           first_name: string;
           last_name: string;
           email: string;
-          password_hash: string;
+          password_hash?: string | null;
+          google_sub?: string | null;
           is_admin?: boolean;
           reset_token_hash?: string | null;
           reset_token_expires?: string | null;
@@ -42,7 +45,8 @@ export type Database = {
           first_name?: string;
           last_name?: string;
           email?: string;
-          password_hash?: string;
+          password_hash?: string | null;
+          google_sub?: string | null;
           is_admin?: boolean;
           reset_token_hash?: string | null;
           reset_token_expires?: string | null;
@@ -68,7 +72,8 @@ export type Database = {
           price: number;
           stock: number;
           overview: string | null;
-          features: Json | null;
+          is_active: boolean;
+          reorder_level: number;
           styling_tip: string | null;
           image_url: string | null;
           created_at: string;
@@ -82,7 +87,8 @@ export type Database = {
           price: number;
           stock?: number;
           overview?: string | null;
-          features?: Json | null;
+          is_active?: boolean;
+          reorder_level?: number;
           styling_tip?: string | null;
           image_url?: string | null;
           created_at?: string;
@@ -96,7 +102,8 @@ export type Database = {
           price?: number;
           stock?: number;
           overview?: string | null;
-          features?: Json | null;
+          is_active?: boolean;
+          reorder_level?: number;
           styling_tip?: string | null;
           image_url?: string | null;
           created_at?: string;
@@ -345,6 +352,31 @@ export type Database = {
         };
         Relationships: [];
       };
+      categories: {
+        Row: { slug: string; sort_order: number };
+        Insert: { slug: string; sort_order?: number };
+        Update: { slug?: string; sort_order?: number };
+        Relationships: [];
+      };
+      subcategories: {
+        Row: { category: string; slug: string; sort_order: number };
+        Insert: { category: string; slug: string; sort_order?: number };
+        Update: { category?: string; slug?: string; sort_order?: number };
+        Relationships: [];
+      };
+      audit_log: {
+        Row: {
+          id: number;
+          table_name: string;
+          row_id: number;
+          action: "insert" | "update" | "delete";
+          changes: Json;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -397,6 +429,14 @@ export type Database = {
       admin_stats: {
         Args: Record<PropertyKey, never>;
         Returns: { total_products: number; total_orders: number; total_earnings: number }[];
+      };
+      admin_low_stock: {
+        Args: Record<PropertyKey, never>;
+        Returns: { product_id: number; name: string; size: string | null; stock: number; reorder_level: number }[];
+      };
+      cleanup_expired: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
       };
     };
     Enums: { [_ in never]: never };

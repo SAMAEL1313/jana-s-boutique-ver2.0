@@ -3,8 +3,11 @@ import type { OrderDTO } from "@/types";
 
 let transporter: nodemailer.Transporter | null = null;
 
+/** False when GMAIL_USER or GMAIL_PASS is missing, so no email can be sent. */
+export const mailConfigured = () => Boolean(process.env.GMAIL_USER && process.env.GMAIL_PASS);
+
 function getTransporter() {
-  if (!process.env.GMAIL_USER || !process.env.GMAIL_PASS) {
+  if (!mailConfigured()) {
     throw new Error("GMAIL_USER and GMAIL_PASS must be set to send email");
   }
   transporter ??= nodemailer.createTransport({

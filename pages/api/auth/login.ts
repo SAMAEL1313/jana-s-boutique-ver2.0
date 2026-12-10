@@ -32,6 +32,12 @@ export default apiHandler({
     }
 
     const user = unwrap(await supabase.from("users").select("*").eq("email", email).maybeSingle());
+    if (user && !user.password_hash) {
+      return res.status(401).json({
+        success: false,
+        message: "This account signs in with Google. Use Continue with Google, or reset your password to add one.",
+      });
+    }
     if (!user || !(await verifyPassword(password, user.password_hash))) {
       return res.status(401).json({ success: false, message: "Invalid email or password." });
     }

@@ -22,7 +22,9 @@ export async function hashPassword(password: string) {
   return `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
 }
 
-export async function verifyPassword(password: string, stored: string) {
+/** False when there is no stored password (an account created with Google sign-in). */
+export async function verifyPassword(password: string, stored: string | null) {
+  if (!stored) return false;
   const [scheme, saltHex, hashHex] = stored.split("$");
   if (scheme !== "scrypt" || !saltHex || !hashHex) return false;
   const expected = Buffer.from(hashHex, "hex");

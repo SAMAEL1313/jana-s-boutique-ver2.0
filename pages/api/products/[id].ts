@@ -42,19 +42,20 @@ export default apiHandler({
     return res.status(200).json({ success: true, product: serializeProduct(product) });
   },
 
-  async DELETE(req, res) {
+  // Hide or show a product. Products are never deleted, so order and stock history keep their link.
+  async PATCH(req, res) {
     if (!(await requireAdmin(req, res))) return;
     const id = parseId(req.query.id);
     if (!id) return res.status(400).json({ success: false, message: "Invalid product id." });
+    const isActive = (req.body ?? {}).isActive;
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({ success: false, message: "isActive must be true or false." });
+    }
 
-    // Past order items keep their name/price snapshot; product_id is set to NULL.
-    const deleted = unwrap(await supabase.from("products").delete().eq("id", id).select("id"));
-    if (!deleted.length) return res.status(404).json({ success: false, message: "Product not found." });
+    const updated = unwrap(await supabase.from("products").update({ is_active: isActive }).eq("id", id).select("id"));
+    if (!updated.length) return res.status(404).json({ success: false, message: "Product not found." });
+    const product = unwrap(await supabase.from("products").select(PRODUCT_WITH_SIZES).eq("id", id).single());
 
-    await removeProductImages(id).catch((err) =>
-      console.error(`Failed to clean up images for product ${id}:`, err)
-    );
-
-    return res.status(200).json({ success: true });
+    return res.status(200).json({ success: true, product: serializeProduct(product) });
   },
 });
